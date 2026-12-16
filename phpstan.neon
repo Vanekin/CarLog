@@ -1,0 +1,13 @@
+includes:
+    - vendor/phpstan/phpstan-doctrine/extension.neon
+    - vendor/phpstan/phpstan-doctrine/rules.neon
+
+parameters:
+    level: 6
+    paths:
+        - src
+        - migrations
+        - tests
+    tmpDir: var/phpstan
+    doctrine:
+        objectManagerLoader: tests/phpstan-doctrine.php

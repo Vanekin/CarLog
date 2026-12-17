@@ -11,6 +11,7 @@ use Doctrine\DBAL\Connection;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
+use Symfony\Component\PasswordHasher\Hasher\PasswordHasherFactoryInterface;
 use Symfony\Component\PasswordHasher\Hasher\UserPasswordHasherInterface;
 
 final class AuthenticationTest extends WebTestCase
@@ -182,6 +183,56 @@ final class AuthenticationTest extends WebTestCase
         self::assertRouteSame('app_login');
         self::assertSelectorTextSame('.alert-danger', 'Неверный адрес электронной почты или пароль.');
         self::assertSelectorNotExists('form[action="/logout"]');
+    }
+
+    /** @return iterable<string, array{string}> */
+    public static function accountChanges(): iterable
+    {
+        yield 'email' => ['email'];
+        yield 'пароль' => ['password'];
+        yield 'роли' => ['roles'];
+    }
+
+    #[DataProvider('accountChanges')]
+    public function testAccountChangeRevokesSession(string $field): void
+    {
+        $this->createAccount();
+        $this->login();
+        $this->followHome();
+        self::assertSelectorExists('.account-name');
+
+        $value = match ($field) {
+            'email' => bin2hex(random_bytes(8)) . '@example.test',
+            'password' => self::getContainer()->get(PasswordHasherFactoryInterface::class)
+                ->getPasswordHasher(User::class)->hash(bin2hex(random_bytes(16))),
+            'roles' => '[]',
+            default => self::fail('Неизвестное поле пользователя.'),
+        };
+        self::assertSame(1, $this->db->update('app_user', [$field => $value], ['email' => $this->email]));
+
+        $this->client->request('GET', '/');
+        self::assertSelectorNotExists('.account-name');
+        self::assertSelectorExists('nav a[href="/login"]');
+    }
+
+    public function testLoginPostRefreshesBlockedSessionBeforeRedirect(): void
+    {
+        $this->createAccount();
+        $form = $this->client->request('GET', '/login')->selectButton('Войти')->form();
+        $fields = ['email' => $this->email, 'password' => $this->password];
+        $this->client->submit($form, $fields);
+        $this->followHome();
+        self::assertSelectorExists('.account-name');
+
+        $this->blockAccount();
+        // Повторная отправка из другой вкладки — первый запрос после блокировки.
+        $this->client->submit($form, $fields);
+        self::assertResponseRedirects();
+        self::assertSame(1, $this->db->update('app_user', ['is_blocked' => 0], ['email' => $this->email]));
+        $this->client->followRedirect();
+        self::assertRouteSame('app_login');
+        self::assertSelectorExists('.alert-danger');
+        self::assertSelectorNotExists('.account-name');
     }
 
     public function testBlockRevokesExistingSessions(): void

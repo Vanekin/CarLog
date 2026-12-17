@@ -4,34 +4,40 @@ declare(strict_types=1);
 
 namespace App\Security;
 
-use Symfony\Component\EventDispatcher\Attribute\AsEventListener;
-use Symfony\Component\HttpFoundation\RedirectResponse;
+use Symfony\Component\DependencyInjection\Attribute\AsDecorator;
+use Symfony\Component\DependencyInjection\Attribute\AutowireDecorated;
+use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpKernel\Event\RequestEvent;
-use Symfony\Component\Routing\Generator\UrlGeneratorInterface;
+use Symfony\Component\Security\Core\Authentication\Token\Storage\TokenStorageInterface;
+use Symfony\Component\Security\Http\Firewall\AbstractListener;
+use Symfony\Component\Security\Http\Firewall\FirewallListenerInterface;
 
-final readonly class LoginRequestListener
+#[AsDecorator(decorates: 'security.firewall.authenticator.main', priority: -1)]
+final class LoginRequestListener extends AbstractListener
 {
-    public function __construct(private UrlGeneratorInterface $urls)
-    {
+    public function __construct(
+        #[AutowireDecorated] private readonly FirewallListenerInterface $listener,
+        private readonly TokenStorageInterface $tokens,
+    ) {
     }
 
-    // Form Login перехватывает POST до контроллера. Обрабатываем его перед firewall (приоритет 8).
-    #[AsEventListener(priority: 9)]
-    public function __invoke(RequestEvent $event): void
+    public function supports(Request $request): ?bool
+    {
+        return $this->listener->supports($request);
+    }
+
+    public function authenticate(RequestEvent $event): void
     {
         $request = $event->getRequest();
-        if (
-            !$event->isMainRequest()
-            || !$request->isMethod('POST')
-            || $request->attributes->get('_route') !== 'app_login'
-        ) {
+        if ($request->attributes->get('_route') !== 'app_login') {
+            $this->listener->authenticate($event);
+
             return;
         }
 
-        // Не заменяем текущую сессию повторной отправкой формы из другой вкладки.
-        if ($request->hasPreviousSession() && $request->getSession()->has('_security_main')) {
-            $event->setResponse(new RedirectResponse($this->urls->generate('app_home')));
-
+        // Symfony уже обновил пользователя из БД. Для действующей сессии
+        // пропускаем повторный вход, перенаправление выполнит контроллер.
+        if ($this->tokens->getToken()?->getUser() !== null) {
             return;
         }
 
@@ -49,5 +55,6 @@ final readonly class LoginRequestListener
 
         // Направление после ошибки задаёт приложение, а не поля запроса.
         $request->attributes->set('_failure_path', null);
+        $this->listener->authenticate($event);
     }
 }

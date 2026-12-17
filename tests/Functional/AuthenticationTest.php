@@ -1,0 +1,269 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Tests\Functional;
+
+use App\Entity\User;
+use App\Repository\UserRepository;
+use App\Service\UserRegistrationService;
+use Doctrine\DBAL\Connection;
+use PHPUnit\Framework\Attributes\DataProvider;
+use Symfony\Bundle\FrameworkBundle\KernelBrowser;
+use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
+use Symfony\Component\PasswordHasher\Hasher\UserPasswordHasherInterface;
+
+final class AuthenticationTest extends WebTestCase
+{
+    private KernelBrowser $client;
+    private ?KernelBrowser $secondClient = null;
+    private Connection $db;
+    private string $email;
+    private string $password;
+
+    protected function setUp(): void
+    {
+        $this->client = self::createClient();
+        // Запросы одного теста используют одно соединение и общую транзакцию.
+        $this->client->disableReboot();
+        self::assertSame('test', $this->client->getKernel()->getEnvironment());
+        $this->db = self::getContainer()->get(Connection::class);
+        self::assertSame('bortjournal_test', $this->db->fetchOne('SELECT current_database()'));
+        $this->db->beginTransaction();
+        $this->email = bin2hex(random_bytes(8)) . '@example.test';
+        $this->password = bin2hex(random_bytes(16));
+    }
+
+    protected function tearDown(): void
+    {
+        if (isset($this->db) && $this->db->isTransactionActive()) {
+            $this->db->rollBack();
+        }
+
+        if (isset($this->client)) {
+            foreach ([$this->client, $this->secondClient] as $browser) {
+                if ($browser !== null && $browser->getCookieJar()->all() !== []) {
+                    $browser->getRequest()->getSession()->invalidate();
+                }
+            }
+        }
+
+        parent::tearDown();
+    }
+
+    public function testPublicPages(): void
+    {
+        foreach (['/' => 'История автомобиля', '/register' => 'Регистрация', '/login' => 'Вход'] as $path => $heading) {
+            $this->client->request('GET', $path);
+            self::assertResponseIsSuccessful();
+            self::assertSelectorTextContains('h1', $heading);
+            self::assertSelectorExists('html[lang="ru"][data-bs-theme="dark"]');
+            self::assertSelectorNotExists('[src^="http"], link[href^="http"], [src^="//"], link[href^="//"]');
+        }
+    }
+
+    public function testRegistrationAndLogin(): void
+    {
+        $this->password = substr($this->password, 0, 8);
+        $this->register(['email' => ' ' . strtoupper($this->email) . ' ', 'name' => '<b>Тест</b>']);
+        self::assertResponseRedirects('/login', 303);
+        $this->client->followRedirect();
+        self::assertSelectorTextContains('.alert-success', 'Регистрация прошла успешно');
+        self::assertSelectorNotExists('form[action="/logout"]');
+
+        $user = self::getContainer()->get(UserRepository::class)->findOneBy(['email' => $this->email]);
+        self::assertInstanceOf(User::class, $user);
+        self::assertSame(['ROLE_USER'], $user->getRoles());
+        self::assertFalse($user->isBlocked());
+        self::assertFalse($user->isVerified());
+        self::assertTrue($user->getPassword() !== $this->password);
+        $hasher = self::getContainer()->get(UserPasswordHasherInterface::class);
+        self::assertTrue($hasher->isPasswordValid($user, $this->password));
+
+        $this->login(['email' => ' ' . strtoupper($this->email) . ' ']);
+        $this->followHome();
+        self::assertSelectorTextContains('.account-name', '<b>Тест</b>');
+        self::assertSelectorNotExists('.account-name b');
+        self::assertSelectorNotExists('.alert-success');
+        foreach (['/login', '/register'] as $path) {
+            foreach (['GET', 'POST'] as $method) {
+                $this->client->request($method, $path);
+                self::assertResponseRedirects('/');
+            }
+        }
+    }
+
+    /** @return iterable<string, array{string, string}> */
+    public static function invalidRegistration(): iterable
+    {
+        yield 'имя' => ['name', 'Введите имя'];
+        yield 'нет адреса' => ['emptyEmail', 'Введите адрес электронной почты'];
+        yield 'адрес' => ['email', 'Укажите корректный адрес'];
+        yield 'дубликат' => ['duplicate', 'Этот адрес уже зарегистрирован'];
+        yield 'другой регистр' => ['case', 'Этот адрес уже зарегистрирован'];
+        yield 'длина пароля' => ['short', 'не менее 8 символов'];
+        yield 'повтор пароля' => ['repeat', 'Пароли не совпадают'];
+        yield 'тип пароля' => ['passwordArray', 'Введите пароль текстом'];
+        yield 'пустой пароль' => ['blank', 'Введите пароль'];
+        yield 'роли и флаги' => ['roles', 'недопустимые поля'];
+        yield 'тип поля' => ['array', 'Введите имя текстом'];
+        yield 'CSRF' => ['csrf', 'Обновите страницу'];
+    }
+
+    #[DataProvider('invalidRegistration')]
+    public function testInvalidRegistration(string $case, string $message): void
+    {
+        $duplicate = in_array($case, ['duplicate', 'case'], true);
+        if ($duplicate) {
+            $this->createAccount();
+        }
+
+        $short = substr($this->password, 0, 7);
+        $this->register(match ($case) {
+            'name' => ['name' => '   '],
+            'emptyEmail' => ['email' => ''],
+            'email' => ['email' => 'некорректный адрес'],
+            'duplicate' => [],
+            'case' => ['email' => strtoupper($this->email)],
+            'short' => ['password' => ['first' => $short, 'second' => $short]],
+            'repeat' => ['password' => ['first' => $this->password, 'second' => $short]],
+            'passwordArray' => ['password' => ['first' => ['Тест'], 'second' => ['Тест']]],
+            'blank' => ['password' => ['first' => '', 'second' => '']],
+            'roles' => ['roles' => ['ROLE_ADMIN'], 'isVerified' => '1', 'isBlocked' => '1'],
+            'array' => ['name' => ['Тест']],
+            'csrf' => ['_token' => ''],
+            default => self::fail('Неизвестный сценарий регистрации.'),
+        });
+
+        self::assertResponseStatusCodeSame(422);
+        self::assertSelectorTextContains('main', $message);
+        self::assertSelectorNotExists('input[type="password"][value]');
+        self::assertFalse(str_contains((string) $this->client->getResponse()->getContent(), $this->password));
+        self::assertSame($duplicate ? 1 : 0, $this->countAccounts());
+    }
+
+    /** @return iterable<string, array{string}> */
+    public static function failedLogins(): iterable
+    {
+        yield 'пароль' => ['password'];
+        yield 'нет пользователя' => ['unknown'];
+        yield 'заблокирован' => ['blocked'];
+        yield 'CSRF' => ['csrf'];
+        yield 'некорректный адрес' => ['malformed'];
+        yield 'недопустимый символ' => ['nullByte'];
+        yield 'подмена адреса перенаправления' => ['redirect'];
+    }
+
+    #[DataProvider('failedLogins')]
+    public function testLoginFailure(string $case): void
+    {
+        if ($case !== 'unknown') {
+            $this->createAccount();
+        }
+        if ($case === 'blocked') {
+            $this->blockAccount();
+        }
+
+        if ($case === 'malformed') {
+            $this->client->request('POST', '/login', ['email' => ['Тест']]);
+        } elseif ($case === 'redirect') {
+            $this->client->request('POST', '/login', ['email' => $this->email, '_failure_path' => '/register']);
+        } else {
+            $this->login(match ($case) {
+                'password' => ['password' => bin2hex(random_bytes(16))],
+                'nullByte' => ['email' => $this->email . "\0extra"],
+                'csrf' => ['_csrf_token' => ''],
+                default => [],
+            });
+        }
+
+        self::assertResponseRedirects();
+        $this->client->followRedirect();
+        self::assertRouteSame('app_login');
+        self::assertSelectorTextSame('.alert-danger', 'Неверный адрес электронной почты или пароль.');
+        self::assertSelectorNotExists('form[action="/logout"]');
+    }
+
+    public function testBlockRevokesExistingSessions(): void
+    {
+        $this->createAccount();
+        $this->secondClient = new KernelBrowser($this->client->getKernel());
+        $this->secondClient->disableReboot();
+        foreach ([$this->client, $this->secondClient] as $browser) {
+            $this->login(browser: $browser);
+            $page = $browser->followRedirect();
+            self::assertCount(1, $page->filter('.account-name'));
+        }
+
+        $this->blockAccount();
+        foreach ([$this->client, $this->secondClient] as $browser) {
+            $page = $browser->request('GET', '/');
+            self::assertCount(0, $page->filter('.account-name'));
+            self::assertCount(1, $page->filter('nav a[href="/register"]'));
+        }
+    }
+
+    public function testLogoutRequiresPostAndCsrf(): void
+    {
+        $this->createAccount();
+        $this->login();
+        $this->followHome();
+        $this->client->request('GET', '/logout');
+        self::assertResponseStatusCodeSame(405);
+        $this->client->request('POST', '/logout');
+        self::assertResponseStatusCodeSame(403);
+        $this->client->request('GET', '/');
+        self::assertSelectorExists('.account-name');
+        $session = $this->client->getRequest()->getSession()->getId();
+        $this->client->submitForm('Выйти');
+        self::assertTrue($session !== $this->client->getRequest()->getSession()->getId());
+        $this->followHome();
+        self::assertSelectorNotExists('.account-name');
+        $this->client->request('GET', '/login');
+        self::assertResponseIsSuccessful();
+    }
+
+    private function createAccount(): void
+    {
+        $service = self::getContainer()->get(UserRegistrationService::class);
+        self::assertNotNull($service->register('Тест', $this->email, $this->password));
+    }
+
+    private function blockAccount(): void
+    {
+        self::assertSame(1, $this->db->update('app_user', ['is_blocked' => 1], ['email' => $this->email]));
+    }
+
+    private function countAccounts(): int
+    {
+        return (int) $this->db->fetchOne('SELECT count(*) FROM app_user WHERE email = ?', [$this->email]);
+    }
+
+    /** @param array<string, mixed> $changes */
+    private function register(array $changes): void
+    {
+        $form = $this->client->request('GET', '/register')->selectButton('Зарегистрироваться')->form();
+        $fields = $changes + [
+            'name' => 'Тест',
+            'email' => $this->email,
+            'password' => ['first' => $this->password, 'second' => $this->password],
+            '_token' => $form['registration[_token]']->getValue(),
+        ];
+        $this->client->request('POST', '/register', ['registration' => $fields]);
+    }
+
+    /** @param array<string, string> $changes */
+    private function login(array $changes = [], ?KernelBrowser $browser = null): void
+    {
+        $browser ??= $this->client;
+        $browser->request('GET', '/login');
+        $browser->submitForm('Войти', $changes + ['email' => $this->email, 'password' => $this->password]);
+    }
+
+    private function followHome(): void
+    {
+        self::assertResponseRedirects();
+        $this->client->followRedirect();
+        self::assertRouteSame('app_home');
+    }
+}

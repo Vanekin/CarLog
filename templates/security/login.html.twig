@@ -1,0 +1,29 @@
+{% extends 'base.html.twig' %}
+
+{% block title %}Вход · Бортжурнал{% endblock %}
+
+{% block body %}
+    <section class="card account-card bg-body-tertiary p-4 p-sm-5 mx-auto">
+        <h1 class="h3 mb-4">Вход</h1>
+        {% if failed %}
+            <div class="alert alert-danger" role="alert">Неверный адрес электронной почты или пароль.</div>
+        {% endif %}
+        <form method="post" action="{{ path('app_login') }}">
+            <div class="mb-3">
+                <label class="form-label" for="email">Электронная почта</label>
+                <input class="form-control" id="email" name="email" type="email"
+                       autocomplete="username" value="{{ email }}" required>
+            </div>
+            <div class="mb-3">
+                <label class="form-label" for="password">Пароль</label>
+                <input class="form-control" id="password" name="password" type="password"
+                       autocomplete="current-password" required>
+            </div>
+            <input type="hidden" name="_csrf_token" value="{{ csrf_token('authenticate') }}">
+            <button type="submit" class="btn btn-primary w-100 mt-2">Войти</button>
+        </form>
+        <p class="text-center text-body-secondary mt-4 mb-0">
+            Нет аккаунта? <a href="{{ path('app_register') }}">Зарегистрироваться</a>
+        </p>
+    </section>
+{% endblock %}

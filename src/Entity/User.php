@@ -8,10 +8,13 @@ use App\Repository\UserRepository;
 use DateTimeImmutable;
 use Doctrine\DBAL\Types\Types;
 use Doctrine\ORM\Mapping as ORM;
+use Symfony\Component\Security\Core\User\EquatableInterface;
+use Symfony\Component\Security\Core\User\PasswordAuthenticatedUserInterface;
+use Symfony\Component\Security\Core\User\UserInterface;
 
 #[ORM\Entity(repositoryClass: UserRepository::class)]
 #[ORM\Table(name: 'app_user')]
-class User
+class User implements UserInterface, PasswordAuthenticatedUserInterface, EquatableInterface
 {
     #[ORM\Id]
     #[ORM\GeneratedValue(strategy: 'IDENTITY')]
@@ -39,7 +42,34 @@ class User
         #[ORM\Column]
         private string $password,
     ) {
+        $this->email = self::normalizeEmail($email);
         $this->createdAt = new DateTimeImmutable();
+    }
+
+    public static function normalizeEmail(string $email): string
+    {
+        return mb_strtolower(trim($email));
+    }
+
+    public function getUserIdentifier(): string
+    {
+        return $this->email;
+    }
+
+    public function eraseCredentials(): void
+    {
+        // Открытый пароль в сущность не попадает.
+    }
+
+    public function isEqualTo(UserInterface $user): bool
+    {
+        // Symfony сравнивает пользователя из сессии с актуальными данными из БД.
+        return $user instanceof self
+            && !$user->isBlocked()
+            && $this->id === $user->getId()
+            && $this->email === $user->getEmail()
+            && $this->password === $user->getPassword()
+            && $this->roles === $user->getRoles();
     }
 
     public function getId(): ?int

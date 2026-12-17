@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 230" fill="none" stroke-linejoin="round" stroke-linecap="round">
+    <path d="M22 182h436M68 196h76m24 0h143m30 0h68" stroke="#424e60" stroke-width="2"/>
+    <g stroke="#76adff" stroke-width="3">
+        <path fill="#163969" d="M37 134l8-29 54-12 73-40q13-6 34-6h46q25 0 43 12l55 36 58 11q23 5 31 27l4 15-6 9-35 2a39 39 0 0 0-77-5H153a39 39 0 0 0-77 3l-32-5z"/>
+        <path fill="#1b2533" d="M130 94l51-30q9-5 25-5h45q18 0 34 10l40 26z"/>
+        <path d="M218 60l-6 34m14-34-4 34m-19 0-2 45m103-44-4 44m-142 5h137m-76-36h15m-75 0h15" stroke="#538cde" stroke-width="2"/>
+        <path d="M43 112h28l-8 12H41" fill="#ff928b" stroke="#ff928b"/>
+        <path d="M422 113h-36l18 13h29" fill="#cfe5ff" stroke="#cfe5ff"/>
+        <path d="M414 143h25M77 104h51m185 0h41"/>
+        <g id="wheel">
+            <circle cx="114" cy="151" r="30" fill="#191d23"/>
+            <circle cx="114" cy="151" r="18" fill="#2c4363" stroke="#6898db"/>
+            <path d="M114 134v34m-15-26 30 18m0-18-30 18" stroke="#6898db"/>
+            <circle cx="114" cy="151" r="5" fill="#bad7ff"/>
+        </g>
+        <use href="#wheel" x="250"/>
+    </g>
+</svg>

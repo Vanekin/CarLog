@@ -1,0 +1,14 @@
+[data-bs-theme="dark"] {
+    --bs-body-bg: #191d23;
+    --bs-tertiary-bg: #222830;
+    --bs-border-color: #373f49;
+    --bs-secondary-color: #b2bcc9;
+}
+
+.account-card {
+    max-width: 29rem;
+}
+
+.account-name {
+    max-width: min(45vw, 22rem);
+}

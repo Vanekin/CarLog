@@ -1,0 +1,20 @@
+{% extends 'base.html.twig' %}
+
+{% block title %}Регистрация · Бортжурнал{% endblock %}
+
+{% block body %}
+    <section class="card account-card bg-body-tertiary p-4 p-sm-5 mx-auto">
+        <h1 class="h3 mb-4">Регистрация</h1>
+        {{ form_start(form, {attr: {novalidate: 'novalidate'}}) }}
+            {{ form_errors(form) }}
+            {{ form_row(form.name) }}
+            {{ form_row(form.email) }}
+            {{ form_row(form.password.first) }}
+            {{ form_row(form.password.second) }}
+            <button type="submit" class="btn btn-primary w-100 mt-2">Зарегистрироваться</button>
+        {{ form_end(form) }}
+        <p class="text-center text-body-secondary mt-4 mb-0">
+            Уже есть аккаунт? <a href="{{ path('app_login') }}">Войти</a>
+        </p>
+    </section>
+{% endblock %}

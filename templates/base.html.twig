@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="ru" data-bs-theme="dark">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>{% block title %}Бортжурнал{% endblock %}</title>
+    <link rel="icon" href="{{ asset('images/gauge.svg') }}">
+    {{ importmap('app') }}
+</head>
+<body>
+    <nav class="navbar bg-body-tertiary border-bottom py-3" aria-label="Основная навигация">
+        <div class="container gap-3">
+            <a class="navbar-brand fw-semibold d-flex align-items-center gap-2" href="{{ path('app_home') }}">
+                <img src="{{ asset('images/gauge.svg') }}" width="34" height="34" alt="">
+                Бортжурнал
+            </a>
+            <div class="d-flex align-items-center gap-3 ms-auto">
+                {% if app.user %}
+                    <span class="account-name text-truncate">{{ app.user.name }}</span>
+                    <form method="post" action="{{ path('app_logout') }}">
+                        <input type="hidden" name="_csrf_token" value="{{ csrf_token('logout') }}">
+                        <button class="btn btn-outline-light" type="submit">Выйти</button>
+                    </form>
+                {% else %}
+                    <a class="link-light text-decoration-none" href="{{ path('app_login') }}">Войти</a>
+                    <a class="btn btn-primary" href="{{ path('app_register') }}">Регистрация</a>
+                {% endif %}
+            </div>
+        </div>
+    </nav>
+    <main class="container py-4 py-md-5">
+        {% for type, messages in app.flashes %}
+            {% for message in messages %}
+                <div class="alert alert-{{ type }} text-center" role="status">{{ message }}</div>
+            {% endfor %}
+        {% endfor %}
+        {% block body %}{% endblock %}
+    </main>
+</body>
+</html>

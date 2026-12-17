@@ -2,6 +2,8 @@
 framework:
     secret: '%env(APP_SECRET)%'
     annotations: false
+    default_locale: ru
+    csrf_protection: true
     http_method_override: false
     handle_all_throwables: true
 

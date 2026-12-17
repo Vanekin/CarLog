@@ -1,0 +1,26 @@
+{% extends 'base.html.twig' %}
+
+{% block body %}
+    <section class="card bg-body-tertiary border p-4 p-md-5">
+        <div class="row align-items-center g-4">
+            <div class="col-lg-7">
+                <h1 class="display-5 fw-semibold mb-3">История автомобиля в&nbsp;одном месте</h1>
+                <p class="fs-5 text-body-secondary mb-0">
+                    Бортжурнал помогает следить за пробегом, считать расходы на топливо и ремонт,
+                    планировать техобслуживание.
+                </p>
+                {% if app.user %}
+                    <p class="mt-4 mb-0 text-break">Вы вошли как <strong>{{ app.user.name }}</strong>.</p>
+                {% else %}
+                    <div class="d-flex gap-3 flex-wrap align-items-center mt-4">
+                        <a class="btn btn-primary btn-lg" href="{{ path('app_register') }}">Создать аккаунт</a>
+                        <a class="btn btn-outline-light btn-lg" href="{{ path('app_login') }}">Войти</a>
+                    </div>
+                {% endif %}
+            </div>
+            <div class="col-lg-5">
+                <img class="img-fluid d-block mx-auto" src="{{ asset('images/car.svg') }}" width="480" height="230" alt="">
+            </div>
+        </div>
+    </section>
+{% endblock %}

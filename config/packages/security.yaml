@@ -12,19 +12,22 @@ security:
             lazy: true
             provider: app_users
             user_checker: App\Security\UserChecker
+            access_denied_handler: App\Security\CarAccessDeniedHandler
             form_login:
                 login_path: app_login
                 check_path: app_login
                 username_parameter: email
                 password_parameter: password
                 enable_csrf: true
-                default_target_path: app_home
-                always_use_default_target_path: true
+                success_handler: App\Security\LoginSuccessHandler
             logout:
                 path: app_logout
                 target: app_home
                 enable_csrf: true
                 invalidate_session: true
+
+    access_control:
+        - { path: '^/cars(?:/|$)', roles: ROLE_USER }
 
 when@test:
     security:

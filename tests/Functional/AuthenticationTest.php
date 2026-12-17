@@ -82,7 +82,7 @@ final class AuthenticationTest extends WebTestCase
         self::assertTrue($hasher->isPasswordValid($user, $this->password));
 
         $this->login(['email' => ' ' . strtoupper($this->email) . ' ']);
-        $this->followHome();
+        $this->followPage('app_car_index');
         self::assertSelectorTextContains('.account-name', '<b>Тест</b>');
         self::assertSelectorNotExists('.account-name b');
         self::assertSelectorNotExists('.alert-success');
@@ -198,7 +198,7 @@ final class AuthenticationTest extends WebTestCase
     {
         $this->createAccount();
         $this->login();
-        $this->followHome();
+        $this->followPage('app_car_index');
         self::assertSelectorExists('.account-name');
 
         $value = match ($field) {
@@ -221,7 +221,7 @@ final class AuthenticationTest extends WebTestCase
         $form = $this->client->request('GET', '/login')->selectButton('Войти')->form();
         $fields = ['email' => $this->email, 'password' => $this->password];
         $this->client->submit($form, $fields);
-        $this->followHome();
+        $this->followPage('app_car_index');
         self::assertSelectorExists('.account-name');
 
         $this->blockAccount();
@@ -258,7 +258,7 @@ final class AuthenticationTest extends WebTestCase
     {
         $this->createAccount();
         $this->login();
-        $this->followHome();
+        $this->followPage('app_car_index');
         $this->client->request('GET', '/logout');
         self::assertResponseStatusCodeSame(405);
         $this->client->request('POST', '/logout');
@@ -268,10 +268,56 @@ final class AuthenticationTest extends WebTestCase
         $session = $this->client->getRequest()->getSession()->getId();
         $this->client->submitForm('Выйти');
         self::assertTrue($session !== $this->client->getRequest()->getSession()->getId());
-        $this->followHome();
+        $this->followPage('app_home');
         self::assertSelectorNotExists('.account-name');
         $this->client->request('GET', '/login');
         self::assertResponseIsSuccessful();
+    }
+
+    public function testLoginReturnsOnlyToAllowedPageFromSession(): void
+    {
+        $this->createAccount();
+        $this->client->request('GET', '/cars/new');
+        self::assertResponseRedirects();
+        $this->login(['_target_path' => '/register']);
+        $this->followPage('app_car_new');
+        $this->client->submitForm('Выйти');
+        $this->followPage('app_home');
+        $this->login(['_target_path' => '/register']);
+        $this->followPage('app_car_index');
+    }
+
+    public function testLoginChecksOwnerOfRequestedCar(): void
+    {
+        $this->createAccount();
+        $ownerId = $this->db->fetchOne('SELECT id FROM app_user WHERE email = ?', [$this->email]);
+        $this->db->insert('car', [
+            'owner_id' => $ownerId,
+            'brand' => 'Марка',
+            'model' => 'Модель',
+            'year' => 2020,
+            'fuel_type' => 'Бензин',
+            'initial_mileage' => 0,
+            'current_mileage' => 0,
+            'service_interval_km' => 10000,
+            'ownership_start_date' => '2020-01-01',
+            'created_at' => '2020-01-01',
+        ]);
+        $id = $this->db->fetchOne('SELECT id FROM car WHERE owner_id = ?', [$ownerId]);
+        $this->client->request('GET', "/cars/$id/edit");
+        self::assertResponseRedirects();
+        $this->login();
+        $this->followPage('app_car_edit');
+        $this->client->submitForm('Выйти');
+        $this->followPage('app_home');
+
+        $this->email = bin2hex(random_bytes(8)) . '@example.test';
+        $this->createAccount();
+        $this->client->request('GET', "/cars/$id");
+        self::assertResponseRedirects();
+        $this->login();
+        $this->followPage('app_car_index');
+        self::assertSelectorNotExists('article');
     }
 
     private function createAccount(): void
@@ -307,14 +353,18 @@ final class AuthenticationTest extends WebTestCase
     private function login(array $changes = [], ?KernelBrowser $browser = null): void
     {
         $browser ??= $this->client;
-        $browser->request('GET', '/login');
-        $browser->submitForm('Войти', $changes + ['email' => $this->email, 'password' => $this->password]);
+        $form = $browser->request('GET', '/login')->selectButton('Войти')->form();
+        $browser->request('POST', '/login', $changes + [
+            'email' => $this->email,
+            'password' => $this->password,
+            '_csrf_token' => $form['_csrf_token']->getValue(),
+        ]);
     }
 
-    private function followHome(): void
+    private function followPage(string $route): void
     {
         self::assertResponseRedirects();
         $this->client->followRedirect();
-        self::assertRouteSame('app_home');
+        self::assertRouteSame($route);
     }
 }

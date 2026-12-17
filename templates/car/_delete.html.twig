@@ -1,0 +1,20 @@
+<button class="btn btn-sm btn-outline-danger" type="button"
+        data-bs-toggle="modal" data-bs-target="#delete-{{ car.id }}">{{ label }}</button>
+<div class="modal" id="delete-{{ car.id }}" tabindex="-1" aria-hidden="true" aria-labelledby="delete-title-{{ car.id }}">
+    <div class="modal-dialog modal-dialog-centered">
+        <form class="modal-content" method="post" action="{{ path('app_car_delete', {id: car.id}) }}">
+            <input type="hidden" name="_token" value="{{ csrf_token('delete_' ~ car.id) }}">
+            <div class="modal-header">
+                <h2 class="modal-title fs-5 text-break" id="delete-title-{{ car.id }}">Вы действительно хотите удалить {{ car.brand }} {{ car.model }}?</h2>
+            </div>
+            <div class="modal-body">
+                <p>Вместе с автомобилем будут удалены все его записи бортжурнала и напоминания.</p>
+                <strong>Это действие нельзя отменить.</strong>
+            </div>
+            <div class="modal-footer">
+                <button class="btn btn-outline-light" type="button" data-bs-dismiss="modal">Отмена</button>
+                <button class="btn btn-danger" type="submit">Удалить</button>
+            </div>
+        </form>
+    </div>
+</div>

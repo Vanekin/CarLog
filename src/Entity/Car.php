@@ -46,9 +46,39 @@ class Car
         #[ORM\Column(nullable: true)]
         private ?int $lastServiceMileageAtPurchase = null,
     ) {
-        $vin = strtoupper(trim($vin ?? ''));
-        $this->vin = $vin === '' ? null : $vin;
+        $this->vin = self::normalizeVin($vin);
         $this->createdAt = new DateTimeImmutable();
+    }
+
+    public static function normalizeVin(?string $vin): ?string
+    {
+        $vin = strtoupper(trim($vin ?? ''));
+
+        return $vin === '' ? null : $vin;
+    }
+
+    public function updateDetails(
+        string $brand,
+        string $model,
+        int $year,
+        string $fuelType,
+        DateTimeImmutable $ownershipStartDate,
+        int $initialMileage,
+        int $currentMileage,
+        int $serviceIntervalKm,
+        ?string $vin,
+        ?int $lastServiceMileageAtPurchase,
+    ): void {
+        $this->brand = $brand;
+        $this->model = $model;
+        $this->year = $year;
+        $this->fuelType = $fuelType;
+        $this->ownershipStartDate = $ownershipStartDate;
+        $this->initialMileage = $initialMileage;
+        $this->currentMileage = $currentMileage;
+        $this->serviceIntervalKm = $serviceIntervalKm;
+        $this->vin = self::normalizeVin($vin);
+        $this->lastServiceMileageAtPurchase = $lastServiceMileageAtPurchase;
     }
 
     public function getId(): ?int

@@ -1,0 +1,9 @@
+{% extends 'base.html.twig' %}
+
+{% block title %}Доступ запрещён · Бортжурнал{% endblock %}
+
+{% block body %}
+    <h1 class="h3">Доступ запрещён</h1>
+    <p>Откройте автомобиль в своём гараже и повторите действие.</p>
+    <a class="btn btn-primary" href="{{ path('app_car_index') }}">Вернуться в гараж</a>
+{% endblock %}

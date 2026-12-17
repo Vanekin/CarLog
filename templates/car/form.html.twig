@@ -1,0 +1,42 @@
+{% extends 'base.html.twig' %}
+
+{% set heading = car ? 'Редактировать автомобиль' : 'Добавить автомобиль' %}
+{% block title %}{{ heading }} · Бортжурнал{% endblock %}
+
+{% block body %}
+    <div class="col-xl-10 col-xxl-9 mx-auto">
+        <h1 class="h2 mb-4">{{ heading }}</h1>
+        {{ form_start(form, {attr: {novalidate: 'novalidate', class: 'card bg-body-tertiary p-4'}}) }}
+            {{ form_errors(form) }}
+            <fieldset>
+                <legend class="h5 mb-3">Основная информация</legend>
+                <div class="row gx-4">
+                    <div class="col-5">{{ form_row(form.brand) }}</div>
+                    <div class="col-4">{{ form_row(form.model) }}</div>
+                    <div class="col-3">{{ form_row(form.year) }}</div>
+                    <div class="col-5">{{ form_row(form.vin) }}</div>
+                    <div class="col-4">{{ form_row(form.fuelType) }}</div>
+                </div>
+            </fieldset>
+            <fieldset class="border-top pt-3 mt-2">
+                <legend class="h5 mb-3">Владение и пробег</legend>
+                <div class="row gx-4">
+                    <div class="col-4">{{ form_row(form.ownershipStartDate) }}</div>
+                    <div class="col-4">{{ form_row(form.initialMileage) }}</div>
+                    <div class="col-4">{{ form_row(form.currentMileage) }}</div>
+                </div>
+            </fieldset>
+            <fieldset class="border-top pt-3 mt-2">
+                <legend class="h5 mb-3">Техническое обслуживание</legend>
+                <div class="row gx-4">
+                    <div class="col-4">{{ form_row(form.serviceIntervalKm) }}</div>
+                    <div class="col-8">{{ form_row(form.lastServiceMileageAtPurchase) }}</div>
+                </div>
+            </fieldset>
+            <div class="d-flex gap-2 mt-2">
+                <button class="btn btn-primary" type="submit">Сохранить</button>
+                <a class="btn btn-outline-light" href="{{ car ? path('app_car_show', {id: car.id}) : path('app_car_index') }}">Отмена</a>
+            </div>
+        {{ form_end(form) }}
+    </div>
+{% endblock %}

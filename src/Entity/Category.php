@@ -40,6 +40,11 @@ class Category
         return $this->slug;
     }
 
+    public function isMileage(): bool
+    {
+        return $this->slug === 'mileage';
+    }
+
     public function isFuel(): bool
     {
         return $this->isFuel;

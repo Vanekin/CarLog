@@ -8,6 +8,8 @@ use App\Entity\Car;
 use App\Entity\User;
 use App\Form\CarType;
 use App\Form\MileageType;
+use App\Form\RecordFilterType;
+use App\Repository\RecordRepository;
 use App\Repository\CarRepository;
 use App\Security\CarVoter;
 use App\Service\CarService;
@@ -28,6 +30,7 @@ final class CarController extends AbstractController
         private readonly CarRepository $cars,
         private readonly CarService $service,
         private readonly FormFactoryInterface $forms,
+        private readonly RecordRepository $records,
     ) {
     }
 
@@ -54,9 +57,9 @@ final class CarController extends AbstractController
 
     #[Route('/{id}', name: 'show', methods: ['GET'])]
     #[IsGranted(CarVoter::ACCESS, 'car')]
-    public function show(Car $car): Response
+    public function show(Request $request, Car $car): Response
     {
-        return $this->details($car, $this->mileageForm($car));
+        return $this->details($request, $car, $this->mileageForm($car));
     }
 
     #[Route('/{id}/edit', name: 'edit', methods: ['GET', 'POST'])]
@@ -85,7 +88,7 @@ final class CarController extends AbstractController
             $form->addError(new FormError('Обновите страницу и отправьте форму ещё раз.'));
         }
 
-        return $this->details($car, $form, Response::HTTP_UNPROCESSABLE_ENTITY);
+        return $this->details($request, $car, $form, Response::HTTP_UNPROCESSABLE_ENTITY);
     }
 
     #[Route('/{id}/delete', name: 'delete', methods: ['POST'])]
@@ -106,7 +109,7 @@ final class CarController extends AbstractController
     private function detailsForm(Request $request, User $user, ?Car $car): Response
     {
         $form = $this->createForm(CarType::class, CarType::initialData($car), [
-            'csrf_token_id' => 'car_' . ($car?->getId() ?? 'new'),
+            'csrf_token_id' => $car === null ? 'car_new' : 'car_' . $car->getId() . '_' . $car->getCurrentMileage(),
         ]);
         $form->handleRequest($request);
         if ($request->isMethod('POST') && !$form->isSubmitted()) {
@@ -141,9 +144,19 @@ final class CarController extends AbstractController
         ]);
     }
 
-    private function details(Car $car, FormInterface $form, int $status = Response::HTTP_OK): Response
+    private function details(Request $request, Car $car, FormInterface $form, int $status = Response::HTTP_OK): Response
     {
+        $filters = $this->forms->createNamed('', RecordFilterType::class, null, [
+            'action' => $this->generateUrl('app_car_show', ['id' => $car->getId()]),
+        ]);
+        $query = $request->query->all();
+        $filters->submit(array_intersect_key($query, $filters->all()));
+        $page = filter_var($query['page'] ?? 1, FILTER_VALIDATE_INT) ?: 1;
+        $history = $filters->isValid() ? $this->records->history($car, $page, ...$filters->getData()) : null;
+
         return $this->render('car/show.html.twig', [
+            'filters' => $filters,
+            'history' => $history,
             'car' => $car,
             'distance' => $this->service->ownershipMileage($car),
             'conflicts' => $this->service->hasMileageConflicts($car),

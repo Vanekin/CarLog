@@ -42,6 +42,27 @@ class Record
         $this->createdAt = new DateTimeImmutable();
     }
 
+    public function update(
+        Category $category,
+        DateTimeImmutable $date,
+        int $mileage,
+        string $amount,
+        ?string $description,
+        ?string $liters,
+    ): void {
+        $this->category = $category;
+        $this->date = $date;
+        $this->mileage = $mileage;
+        $this->amount = $amount;
+        $this->description = $description;
+        $this->liters = $liters;
+    }
+
+    public function isBeforePurchase(): bool
+    {
+        return $this->car->isBeforePurchase($this->date);
+    }
+
     public function getId(): ?int
     {
         return $this->id;

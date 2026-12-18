@@ -1,0 +1,80 @@
+{% macro decimal(value) %}
+    {%- set parts = value|split('.') -%}
+    {{- parts[0]|reverse|split('', 3)|join(' ')|reverse }},{{ parts[1] -}}
+{% endmacro %}
+
+<section id="history">
+    <div class="d-flex align-items-center justify-content-between mb-3">
+        <h2 class="h4 mb-0">История эксплуатации</h2>
+        {% if history %}<span class="text-body-secondary">Найдено записей: {{ history.total }}</span>{% endif %}
+    </div>
+    {{ form_start(filters, {attr: {class: 'row gx-3 mb-3', novalidate: 'novalidate'}}) }}
+        <div class="col-3">{{ form_row(filters.category) }}</div>
+        <div class="col-3">{{ form_row(filters.from) }}</div>
+        <div class="col-3">{{ form_row(filters.to) }}</div>
+        <div class="col-3 d-flex align-items-start gap-2 pt-4 mt-2">
+            <button type="submit" class="btn btn-primary">Применить</button>
+            <a class="btn btn-outline-light" href="{{ path('app_car_show', {id: car.id}) }}">Сбросить</a>
+        </div>
+    {{ form_end(filters) }}
+
+    {% if history and history.items %}
+        <div class="table-responsive border rounded">
+            <table class="table table-hover align-middle mb-0">
+                <thead class="table-group-divider">
+                    <tr>
+                        {% for label in ['Дата', 'Категория', 'Пробег', 'Сумма', 'Литры', 'Описание', 'Действия'] %}
+                            <th scope="col" class="py-3">{{ label }}</th>
+                        {% endfor %}
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for item in history.items %}
+                        <tr>
+                            <td>{{ item.date|date('d.m.Y') }}
+                                {% if item.beforePurchase %}<span class="badge text-bg-secondary">До покупки</span>{% endif %}
+                            </td>
+                            <td>{{ item.category.name }}</td>
+                            <td class="text-nowrap">{{ item.mileage|number_format(0, ',', ' ') }} км</td>
+                            <td class="text-nowrap">{{ item.category.mileage ? '—' : _self.decimal(item.amount) ~ ' ₽' }}</td>
+                            <td class="text-nowrap">{{ item.liters is null ? '—' : _self.decimal(item.liters) ~ ' л' }}</td>
+                            <td class="text-break record-description">{{ item.description ?? '—' }}</td>
+                            <td>
+                                <div class="d-flex gap-2">
+                                    <a class="btn btn-sm btn-outline-light" href="{{ path('app_record_edit', {id: item.id}) }}">Редактировать</a>
+                                    <button type="button" class="btn btn-sm btn-outline-danger"
+                                            data-bs-toggle="modal" data-bs-target="#delete-record"
+                                            data-action="{{ path('app_record_delete', {id: item.id}) }}"
+                                            data-token="{{ csrf_token('delete_record_' ~ item.id ~ '_' ~ item.mileage) }}"
+                                            data-label="«{{ item.category.name }}» от {{ item.date|date('d.m.Y') }} ({{ item.mileage|number_format(0, ',', ' ') }} км)">Удалить</button>
+                                </div>
+                            </td>
+                        </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        {% include 'record/_delete.html.twig' %}
+        {% if history.pages > 1 %}
+            {% set params = {id: car.id, category: filters.category.vars.value, from: filters.from.vars.value, to: filters.to.vars.value, _fragment: 'history'} %}
+            <nav class="mt-3 d-flex justify-content-center align-items-center gap-3" aria-label="Страницы истории">
+                {% if history.page > 1 %}
+                    <a href="{{ path('app_car_show', params|merge({page: history.page - 1})) }}">Назад</a>
+                {% endif %}
+                Страница {{ history.page }} из {{ history.pages }}
+                {% if history.page < history.pages %}
+                    <a href="{{ path('app_car_show', params|merge({page: history.page + 1})) }}">Далее</a>
+                {% endif %}
+            </nav>
+        {% endif %}
+    {% elseif history %}
+        <div class="card bg-body-tertiary p-4 text-center d-block">
+            {% if filters.category.vars.value or filters.from.vars.value or filters.to.vars.value %}
+                По выбранным фильтрам записи не найдены
+            {% else %}
+                <p>В бортжурнале пока нет записей</p>
+                <a class="btn btn-primary" href="{{ path('app_record_new', {id: car.id}) }}">Добавить запись</a>
+            {% endif %}
+        </div>
+    {% endif %}
+</section>

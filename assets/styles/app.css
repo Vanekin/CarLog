@@ -12,3 +12,9 @@
 .account-name {
     max-width: min(45vw, 22rem);
 }
+
+.record-description {
+    min-width: 9rem;
+    max-width: 22rem;
+    white-space: pre-wrap;
+}

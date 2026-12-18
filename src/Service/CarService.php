@@ -5,11 +5,15 @@ declare(strict_types=1);
 namespace App\Service;
 
 use App\Entity\Car;
+use App\Entity\Record;
 use App\Entity\User;
+use App\Repository\CategoryRepository;
 use App\Repository\CarRepository;
 use App\Repository\RecordRepository;
 use DateTimeImmutable;
 use Doctrine\DBAL\Exception\UniqueConstraintViolationException;
+use Doctrine\DBAL\LockMode;
+use Doctrine\ORM\EntityManagerInterface;
 
 final readonly class CarService
 {
@@ -19,6 +23,8 @@ final readonly class CarService
     public function __construct(
         private CarRepository $cars,
         private RecordRepository $records,
+        private CategoryRepository $categories,
+        private EntityManagerInterface $em,
     ) {
     }
 
@@ -36,9 +42,31 @@ final readonly class CarService
     {
         // После полной правки в другом запросе показание в памяти может устареть.
         // Строгое увеличение проверяет сам UPDATE по значению в БД.
-        return $mileage > 0
-            && $mileage <= self::MAX_MILEAGE
-            && $this->cars->increaseMileage($car, $mileage);
+        if ($mileage <= 0 || $mileage > self::MAX_MILEAGE) {
+            return false;
+        }
+
+        return $this->em->wrapInTransaction(function () use ($car, $mileage): bool {
+            if (!$this->cars->increaseMileage($car, $mileage)) {
+                return false;
+            }
+
+            $this->logMileage($car, null);
+
+            return true;
+        });
+    }
+
+    private function logMileage(Car $car, ?string $description): void
+    {
+        $this->em->persist(new Record(
+            $car,
+            $this->categories->mileage(),
+            new DateTimeImmutable('today'),
+            $car->getCurrentMileage(),
+            '0.00',
+            $description,
+        ));
     }
 
     /**
@@ -65,10 +93,11 @@ final readonly class CarService
             $errors['lastServiceMileageAtPurchase'] = 'Укажите пробег от нуля до пробега при покупке включительно.';
         }
 
-        // Из истории только даты ограничивают правку автомобиля.
-        $date = $data['ownershipStartDate'];
-        if ($car !== null && $date > $car->getOwnershipStartDate() && $this->records->hasBefore($car, $date)) {
-            $errors['ownershipStartDate'] = 'В бортжурнале есть записи раньше выбранной даты покупки.';
+        if ($data['ownershipStartDate']->setTime(0, 0) > new DateTimeImmutable('today')) {
+            $errors['ownershipStartDate'] = 'Дата покупки не может быть в будущем.';
+        }
+        if ($data['serviceIntervalKm'] <= 0) {
+            $errors['serviceIntervalKm'] = 'Интервал ТО должен быть больше нуля.';
         }
 
         $vin = Car::normalizeVin($data['vin']);
@@ -83,21 +112,33 @@ final readonly class CarService
             return $errors;
         }
 
-        // Поля проверенной формы совпадают с именованными аргументами.
-        if ($car === null) {
-            $car = new Car($owner, ...$data);
-        } else {
-            $car->updateDetails(...$data);
-        }
-
         try {
-            $this->cars->save($car);
+            return $this->em->wrapInTransaction(function () use ($owner, $data, $car): array {
+                if ($car === null) {
+                    $car = new Car($owner, ...$data);
+                    $this->em->persist($car);
+                    if ($car->getCurrentMileage() > $car->getInitialMileage()) {
+                        $this->logMileage($car, 'При добавлении автомобиля');
+                    }
+                } else {
+                    $previous = $car->getCurrentMileage();
+                    $this->em->refresh($car, LockMode::PESSIMISTIC_WRITE);
+                    if ($car->getCurrentMileage() !== $previous) {
+                        return ['currentMileage' => 'Пробег уже изменился. Откройте форму заново.'];
+                    }
+
+                    $car->updateDetails(...$data);
+                    if ($previous !== $car->getCurrentMileage()) {
+                        $this->logMileage($car, 'Корректировка пробега');
+                    }
+                }
+
+                return [];
+            });
         } catch (UniqueConstraintViolationException) {
             // Параллельное сохранение могло занять VIN после проверки.
             return ['vin' => self::DUPLICATE_VIN];
         }
-
-        return [];
     }
 
     public function delete(Car $car): void

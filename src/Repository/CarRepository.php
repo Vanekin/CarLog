@@ -41,13 +41,6 @@ class CarRepository extends ServiceEntityRepository
         return $match !== null && $match->getId() !== $except?->getId();
     }
 
-    public function save(Car $car): void
-    {
-        $manager = $this->getEntityManager();
-        $manager->persist($car);
-        $manager->flush();
-    }
-
     public function remove(Car $car): void
     {
         $manager = $this->getEntityManager();

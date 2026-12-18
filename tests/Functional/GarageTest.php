@@ -145,7 +145,7 @@ final class GarageTest extends WebTestCase
             $this->record($id, $reading);
             $this->checkWarning($id, false);
         }
-        $history = 'SELECT * FROM record WHERE car_id = ? ORDER BY id';
+        $history = 'SELECT * FROM record WHERE car_id = ? ORDER BY id LIMIT 5';
         $original = $this->db->fetchAllAssociative($history, [$id]);
 
         // Выход за верхнюю, нижнюю, обе границы и несколько конфликтов с одной стороны.
@@ -169,16 +169,19 @@ final class GarageTest extends WebTestCase
         self::assertSame($original, $this->db->fetchAllAssociative($history, [$id]));
     }
 
-    public function testPurchaseDateStillLimitsEdit(): void
+    public function testPurchaseDateReclassifiesHistory(): void
     {
         $this->client->loginUser($this->owner);
         $id = $this->createCar();
         $this->record($id, 135000);
-        $original = $this->row($id);
-        $this->submitCar(['ownershipStartDate' => '2022-02-02', 'currentMileage' => '125000'], $id);
-        self::assertResponseStatusCodeSame(422);
-        self::assertSelectorTextContains('main', 'раньше выбранной даты');
-        self::assertSame($original, $this->row($id));
+        $sql = 'SELECT * FROM record WHERE car_id = ? ORDER BY id';
+        $original = $this->db->fetchAllAssociative($sql, [$id]);
+        $this->submitCar(['ownershipStartDate' => '2022-02-02'], $id);
+        self::assertResponseRedirects("/cars/$id", 303);
+        self::assertSame('2022-02-02', $this->row($id)['ownership_start_date']);
+        self::assertSame($original, $this->db->fetchAllAssociative($sql, [$id]));
+        $this->checkWarning($id, true);
+        self::assertSelectorTextContains('tbody .badge', 'До покупки');
         $this->submitCar(['ownershipStartDate' => '2022-02-01'], $id);
         self::assertResponseRedirects("/cars/$id", 303);
         $this->checkWarning($id, true);
@@ -276,7 +279,7 @@ final class GarageTest extends WebTestCase
         $stack = new RequestStack();
         $stack->push($this->client->getRequest());
         $csrf = new CsrfTokenManager(storage: new SessionTokenStorage($stack));
-        $edit['_token'] = $csrf->getToken("car_$id")->getValue();
+        $edit['_token'] = $csrf->getToken("car_{$id}_130000")->getValue();
         $edit['brand'] = 'Подмена';
         $edit['model'] = 'Другая';
         $edit['vin'] = '';
@@ -297,7 +300,7 @@ final class GarageTest extends WebTestCase
             self::assertFalse(str_contains($html, $vin));
             self::assertFalse(str_contains($html, self::WARNING));
             self::assertSame($original, $this->row($id));
-            self::assertSame(1, $this->db->fetchOne('SELECT count(*) FROM record WHERE car_id = ?', [$id]));
+            self::assertSame(2, $this->db->fetchOne('SELECT count(*) FROM record WHERE car_id = ?', [$id]));
         }
 
         $other = $this->createCar(['vin' => $vin]);
@@ -367,6 +370,40 @@ final class GarageTest extends WebTestCase
         $year = $field === 'year' ? $value : '2020';
         self::assertSelectorExists('input[name="car[year]"][value="' . $year . '"]');
         self::assertSame(0, $this->db->fetchOne('SELECT count(*) FROM car WHERE owner_id = ?', [$this->owner->getId()]));
+    }
+
+    public function testMileageHistoryAndStaleFullForm(): void
+    {
+        $this->client->loginUser($this->owner);
+        $sql = 'SELECT r.*, k.slug FROM record r JOIN category k ON k.id = r.category_id WHERE car_id = ? ORDER BY r.id';
+        foreach ([[0, 0], [120000, 120000], [0, 15000], [120000, 150000]] as [$initial, $current]) {
+            $id = $this->createCar(['initialMileage' => (string) $initial, 'currentMileage' => (string) $current]);
+            $rows = $this->db->fetchAllAssociative($sql, [$id]);
+            self::assertCount($initial === $current ? 0 : 1, $rows);
+            if ($initial !== $current) {
+                self::assertSame('При добавлении автомобиля', $rows[0]['description']);
+                self::assertSame('mileage', $rows[0]['slug']);
+                self::assertSame($current, $rows[0]['mileage']);
+                self::assertSame('0.00', $rows[0]['amount']);
+                self::assertNull($rows[0]['liters']);
+            }
+        }
+        $id = $this->createCar(['currentMileage' => '135000']);
+        $edit = $this->client->request('GET', "/cars/$id/edit")->filter('form[name=car]')->form();
+        $this->quick($id, ['currentMileage' => '135000']);
+        self::assertResponseStatusCodeSame(422);
+        self::assertCount(1, $this->db->fetchAllAssociative($sql, [$id]));
+        $this->quick($id, ['currentMileage' => '140000']);
+        self::assertResponseRedirects("/cars/$id", 303);
+        $this->client->submit($edit);
+        self::assertResponseStatusCodeSame(422);
+        self::assertSame(140000, $this->row($id)['current_mileage']);
+        $rows = $this->db->fetchAllAssociative($sql, [$id]);
+        self::assertCount(2, $rows);
+        self::assertSame(140000, $rows[1]['mileage']);
+        self::assertSame('mileage', $rows[1]['slug']);
+        self::assertSame(date('Y-m-d'), $rows[1]['date']);
+        self::assertNull($rows[1]['description']);
     }
 
     public function testQuickUpdateAndInvalidSubmissions(): void

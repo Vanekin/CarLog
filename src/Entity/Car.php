@@ -81,6 +81,15 @@ class Car
         $this->lastServiceMileageAtPurchase = $lastServiceMileageAtPurchase;
     }
 
+    public function setCurrentMileage(int $mileage): void
+    {
+        if ($mileage < $this->initialMileage) {
+            throw new \InvalidArgumentException('Пробег ниже начального.');
+        }
+
+        $this->currentMileage = $mileage;
+    }
+
     public function getId(): ?int
     {
         return $this->id;
@@ -109,6 +118,11 @@ class Car
     public function getFuelType(): string
     {
         return $this->fuelType;
+    }
+
+    public function isBeforePurchase(DateTimeImmutable $date): bool
+    {
+        return $date->format('Y-m-d') < $this->ownershipStartDate->format('Y-m-d');
     }
 
     public function getOwnershipStartDate(): DateTimeImmutable

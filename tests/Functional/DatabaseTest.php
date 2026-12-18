@@ -72,6 +72,7 @@ final class DatabaseTest extends KernelTestCase
             'fuel' => ['Топливо', true],
             'insurance' => ['Страховка', false],
             'maintenance' => ['ТО', false],
+            'mileage' => ['Обновление пробега', false],
             'other' => ['Прочее', false],
             'repair' => ['Ремонт', false],
         ], $actual);
@@ -107,7 +108,7 @@ final class DatabaseTest extends KernelTestCase
         self::assertNull($this->em->find(Record::class, $record->getId()));
         self::assertNull($this->em->find(Reminder::class, $reminder->getId()));
         self::assertNotNull($this->em->find(Car::class, $other->getId()));
-        self::assertSame(6, $this->em->getRepository(Category::class)->count([]));
+        self::assertSame(7, $this->em->getRepository(Category::class)->count([]));
     }
 
     public function testReferencedCategoryCannotBeDeleted(): void

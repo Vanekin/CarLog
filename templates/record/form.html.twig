@@ -1,0 +1,33 @@
+{% extends 'base.html.twig' %}
+
+{% set heading = record ? 'Редактировать запись' : 'Добавить запись' %}
+{% block title %}{{ heading }} · Бортжурнал{% endblock %}
+
+{% block body %}
+    <div class="col-xl-9 col-xxl-8 mx-auto">
+        <h1 class="h2">{{ heading }}</h1>
+        <p class="text-body-secondary text-break">{{ car.brand }} {{ car.model }}</p>
+        {{ form_start(form, {attr: {novalidate: 'novalidate', class: 'card bg-body-tertiary p-4',
+            'data-purchase': car.ownershipStartDate|date('Y-m-d')}}) }}
+            {{ form_errors(form) }}
+            <div class="row gx-4">
+                <div class="col-6">{{ form_row(form.category) }}</div>
+                <div class="col-6">{{ form_row(form.date) }}</div>
+            </div>
+            <div id="before-purchase" class="alert alert-warning" role="status" {% if not beforePurchase %}hidden{% endif %}>
+                <h2 class="h5">Запись до начала владения</h2>
+                Указанная дата предшествует дате покупки автомобиля. Запись сохранится в истории эксплуатации, но не будет учитываться в финансовой статистике текущего владельца.
+            </div>
+            <div class="row gx-4">
+                <div class="col-6">{{ form_row(form.mileage) }}</div>
+                <div class="col-6" id="amount-field">{{ form_row(form.amount) }}</div>
+                <div class="col-6" id="liters-field">{{ form_row(form.liters) }}</div>
+            </div>
+            {{ form_row(form.description) }}
+            <div class="d-flex gap-2">
+                <button class="btn btn-primary" type="submit">Сохранить</button>
+                <a class="btn btn-outline-light" href="{{ path('app_car_show', {id: car.id}) }}">Отмена</a>
+            </div>
+        {{ form_end(form) }}
+    </div>
+{% endblock %}

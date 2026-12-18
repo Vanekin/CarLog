@@ -86,13 +86,10 @@ final class RecordController extends AbstractController
             }
         }
 
-        $date = $form->get('date')->getData();
-
         return $this->render('record/form.html.twig', [
             'form' => $form,
             'car' => $car,
             'record' => $record,
-            'beforePurchase' => $date !== null && $car->isBeforePurchase($date),
         ]);
     }
 }

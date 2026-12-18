@@ -1,12 +1,14 @@
-{% macro decimal(value) %}
-    {%- set parts = value|split('.') -%}
-    {{- parts[0]|reverse|split('', 3)|join(' ')|reverse }},{{ parts[1] -}}
-{% endmacro %}
+{% import '_format.html.twig' as fmt %}
 
 <section id="history">
     <div class="d-flex align-items-center justify-content-between mb-3">
         <h2 class="h4 mb-0">История эксплуатации</h2>
-        {% if history %}<span class="text-body-secondary">Найдено записей: {{ history.total }}</span>{% endif %}
+        {% if history %}
+            <div class="d-flex gap-4 text-body-secondary">
+                <span>Найдено записей: {{ history.total }}</span>
+                <span id="filtered-expenses">Сумма расходов по фильтру: {{ fmt.decimal(history.expenses) }} ₽</span>
+            </div>
+        {% endif %}
     </div>
     {{ form_start(filters, {attr: {class: 'row gx-3 mb-3', novalidate: 'novalidate'}}) }}
         <div class="col-3">{{ form_row(filters.category) }}</div>
@@ -31,13 +33,11 @@
                 <tbody>
                     {% for item in history.items %}
                         <tr>
-                            <td>{{ item.date|date('d.m.Y') }}
-                                {% if item.beforePurchase %}<span class="badge text-bg-secondary">До покупки</span>{% endif %}
-                            </td>
+                            <td>{{ item.date|date('d.m.Y') }}</td>
                             <td>{{ item.category.name }}</td>
                             <td class="text-nowrap">{{ item.mileage|number_format(0, ',', ' ') }} км</td>
-                            <td class="text-nowrap">{{ item.category.mileage ? '—' : _self.decimal(item.amount) ~ ' ₽' }}</td>
-                            <td class="text-nowrap">{{ item.liters is null ? '—' : _self.decimal(item.liters) ~ ' л' }}</td>
+                            <td class="text-nowrap">{{ item.category.mileage ? '—' : fmt.decimal(item.amount) ~ ' ₽' }}</td>
+                            <td class="text-nowrap">{{ item.liters is null ? '—' : fmt.decimal(item.liters) ~ ' л' }}</td>
                             <td class="text-break record-description">{{ item.description ?? '—' }}</td>
                             <td>
                                 <div class="d-flex gap-2">

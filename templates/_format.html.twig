@@ -1,0 +1,4 @@
+{% macro decimal(value) %}
+    {%- set parts = value|split('.') -%}
+    {{- parts[0]|reverse|split('', 3)|join(' ')|reverse }},{{ parts[1] -}}
+{% endmacro %}

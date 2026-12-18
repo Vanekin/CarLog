@@ -71,15 +71,13 @@ final readonly class CarService
 
     /**
      * @param array{brand: string, model: string, year: int, fuelType: string, ownershipStartDate: DateTimeImmutable,
-     *     initialMileage: int, currentMileage: int, serviceIntervalKm: int, vin: ?string,
-     *     lastServiceMileageAtPurchase: ?int} $data
+     *     initialMileage: int, currentMileage: int, serviceIntervalKm: int, vin: ?string} $data
      * @return array<string, string> Ошибки по полям. Пустой массив означает успешное сохранение.
      */
     public function save(User $owner, array $data, ?Car $car = null): array
     {
         $errors = [];
         $initial = $data['initialMileage'];
-        $lastService = $data['lastServiceMileageAtPurchase'];
         if ($initial < 0 || $initial > self::MAX_MILEAGE) {
             $errors['initialMileage'] = 'Недопустимый пробег при покупке.';
         }
@@ -88,9 +86,6 @@ final readonly class CarService
         }
         if ($data['currentMileage'] > self::MAX_MILEAGE) {
             $errors['currentMileage'] = 'Пробег превышает диапазон целого числа.';
-        }
-        if ($lastService !== null && ($lastService < 0 || $lastService > $initial)) {
-            $errors['lastServiceMileageAtPurchase'] = 'Укажите пробег от нуля до пробега при покупке включительно.';
         }
 
         if ($data['ownershipStartDate']->setTime(0, 0) > new DateTimeImmutable('today')) {

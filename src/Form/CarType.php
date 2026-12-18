@@ -38,7 +38,6 @@ final class CarType extends AbstractType
             'initialMileage' => $car->getInitialMileage(),
             'currentMileage' => $car->getCurrentMileage(),
             'serviceIntervalKm' => $car->getServiceIntervalKm(),
-            'lastServiceMileageAtPurchase' => $car->getLastServiceMileageAtPurchase(),
         ];
     }
 
@@ -113,12 +112,6 @@ final class CarType extends AbstractType
                     new Assert\NotNull(message: 'Укажите интервал ТО.'),
                     new Assert\Positive(message: 'Интервал ТО должен быть больше нуля.'),
                 ],
-            ])
-            ->add('lastServiceMileageAtPurchase', WholeNumberType::class, [
-                'label' => 'Пробег последнего ТО до покупки, км (необязательно)',
-                'help' => 'Пробег, на котором проводилось последнее ТО до приобретения автомобиля. '
-                    . 'Если неизвестно, оставьте поле пустым',
-                'required' => false,
             ]);
 
         // IntlDateFormatter может принять дату с посторонним текстом в конце.

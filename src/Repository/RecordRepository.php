@@ -7,6 +7,7 @@ namespace App\Repository;
 use App\Entity\Car;
 use App\Entity\Category;
 use App\Entity\Record;
+use App\Entity\User;
 use DateTimeImmutable;
 use Doctrine\Bundle\DoctrineBundle\Repository\ServiceEntityRepository;
 use Doctrine\DBAL\LockMode;
@@ -73,7 +74,47 @@ class RecordRepository extends ServiceEntityRepository
         return $value === null ? null : (int) $value;
     }
 
-    /** @return array{items: list<Record>, total: int, page: int, pages: int} */
+    /**
+     * PostgreSQL FILTER разделяет платные литры и все литры в одной выборке.
+     * @return array<string, array{expenses: string, entries: int, liters: string,
+     *     paid_expenses: string, paid_liters: string, last_service: ?int}>
+     */
+    public function aggregates(Car $car): array
+    {
+        return $this->getEntityManager()->getConnection()->fetchAllAssociativeIndexed(
+            <<<'SQL'
+                SELECT k.slug, SUM(r.amount) AS expenses, COUNT(*) AS entries,
+                       COALESCE(SUM(r.liters) FILTER (WHERE k.slug = 'fuel'), 0.00) AS liters,
+                       COALESCE(SUM(r.amount) FILTER (WHERE k.slug = 'fuel' AND r.amount > 0), 0.00)
+                           AS paid_expenses,
+                       COALESCE(SUM(r.liters) FILTER (WHERE k.slug = 'fuel' AND r.amount > 0), 0.00)
+                           AS paid_liters,
+                       MAX(r.mileage) FILTER (WHERE k.slug = 'maintenance' AND r.mileage <= :current) AS last_service
+                FROM record r JOIN category k ON k.id = r.category_id
+                WHERE r.car_id = :car AND k.slug <> 'mileage'
+                GROUP BY k.slug
+                SQL,
+            ['car' => $car->getId(), 'current' => $car->getCurrentMileage()],
+        );
+    }
+
+    /** @return array<int, int> Пробег последнего подходящего ТО по ID машины */
+    public function garageMaintenance(User $owner): array
+    {
+        return $this->getEntityManager()->getConnection()->fetchAllKeyValue(
+            <<<'SQL'
+                SELECT c.id, MAX(r.mileage)
+                FROM car c
+                JOIN record r ON r.car_id = c.id
+                JOIN category k ON k.id = r.category_id
+                WHERE c.owner_id = :owner AND k.slug = 'maintenance' AND r.mileage <= c.current_mileage
+                GROUP BY c.id
+                SQL,
+            ['owner' => $owner->getId()],
+        );
+    }
+
+    /** @return array{items: list<Record>, total: int, expenses: string, page: int, pages: int} */
     public function history(
         Car $car,
         int $page,
@@ -92,16 +133,23 @@ class RecordRepository extends ServiceEntityRepository
             $query->andWhere('r.date <= :to')->setParameter('to', $to, Types::DATE_IMMUTABLE);
         }
 
-        $total = (int) (clone $query)->select('COUNT(r.id)')->getQuery()->getSingleScalarResult();
+        $query->join('r.category', 'k');
+        $summary = (clone $query)
+            ->select('COUNT(r.id) AS total')
+            ->addSelect("SUM(CASE WHEN k.slug = 'mileage' THEN 0 ELSE r.amount END) AS expenses")
+            ->getQuery()
+            ->getSingleResult();
+        $total = (int) $summary['total'];
+        $expenses = bcadd($summary['expenses'] ?? '0', '0', 2);
         $pages = max(1, (int) ceil($total / self::PAGE_SIZE));
         $page = max(1, min($pages, $page));
-        $items = $query->join('r.category', 'k')->addSelect('k')
+        $items = $query->addSelect('k')
             ->orderBy('r.date', 'DESC')->addOrderBy('r.mileage', 'DESC')->addOrderBy('r.id', 'DESC')
             ->setFirstResult(($page - 1) * self::PAGE_SIZE)
             ->setMaxResults(self::PAGE_SIZE)
             ->getQuery()
             ->getResult();
 
-        return compact('items', 'total', 'page', 'pages');
+        return compact('items', 'total', 'expenses', 'page', 'pages');
     }
 }

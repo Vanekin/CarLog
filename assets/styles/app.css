@@ -18,3 +18,8 @@
     max-width: 22rem;
     white-space: pre-wrap;
 }
+
+.service-due {
+    background-color: var(--bs-orange);
+    color: var(--bs-black);
+}

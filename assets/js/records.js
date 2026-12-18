@@ -1,7 +1,6 @@
-const editor = document.querySelector('form[data-purchase]');
+const editor = document.querySelector('#record-form');
 if (editor) {
     const category = editor.querySelector('#record_category');
-    const date = editor.querySelector('#record_date');
 
     function toggleField(id, visible) {
         const field = editor.querySelector(id);
@@ -16,14 +15,8 @@ if (editor) {
         toggleField('#amount-field', category.value !== 'mileage');
     }
 
-    function updateWarning() {
-        editor.querySelector('#before-purchase').hidden = !date.value || date.value >= editor.dataset.purchase;
-    }
-
     category.addEventListener('change', updateFields);
-    date.addEventListener('input', updateWarning);
     updateFields();
-    updateWarning();
 }
 
 const modal = document.querySelector('#delete-record');

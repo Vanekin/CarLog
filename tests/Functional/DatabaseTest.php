@@ -53,10 +53,21 @@ final class DatabaseTest extends KernelTestCase
 
     private function car(User $owner, ?string $vin = null): Car
     {
-        $car = new Car($owner, 'Марка', 'Модель', 2020, 'Бензин', new DateTimeImmutable(), 100, 150, 10000, $vin, 100);
+        $car = new Car($owner, 'Марка', 'Модель', 2020, 'Бензин', new DateTimeImmutable(), 100, 150, 10000, $vin);
         $this->em->persist($car);
 
         return $car;
+    }
+
+    public function testServiceColumnAndConstraintRemoved(): void
+    {
+        self::assertFalse($this->db->fetchOne(
+            "SELECT 1 FROM information_schema.columns WHERE table_schema = current_schema()
+             AND table_name = 'car' AND column_name = 'last_service_mileage_at_purchase'",
+        ));
+        self::assertFalse($this->db->fetchOne(
+            "SELECT 1 FROM pg_constraint WHERE conrelid = 'car'::regclass AND conname = 'chk_car_service'",
+        ));
     }
 
     public function testSystemCategories(): void
@@ -98,7 +109,7 @@ final class DatabaseTest extends KernelTestCase
         self::assertInstanceOf(Record::class, $loaded);
         self::assertSame('123.40', $loaded->getAmount());
         self::assertSame('2.05', $loaded->getLiters());
-        self::assertSame(100, $loaded->getCar()->getLastServiceMileageAtPurchase());
+        self::assertSame(10000, $loaded->getCar()->getServiceIntervalKm());
         self::assertSame($owner->getId(), $loaded->getCar()->getOwner()->getId());
         self::assertSame(ReminderStatus::Pending, $this->em->find(Reminder::class, $reminder->getId())?->getStatus());
 
@@ -152,14 +163,6 @@ final class DatabaseTest extends KernelTestCase
     {
         yield 'пробег ниже начального' => ['UPDATE car SET current_mileage = 99 WHERE id = ?', 'chk_car_mileage'];
         yield 'нулевой интервал' => ['UPDATE car SET service_interval_km = 0 WHERE id = ?', 'chk_car_interval'];
-        yield 'ТО выше начального' => [
-            'UPDATE car SET last_service_mileage_at_purchase = 101 WHERE id = ?',
-            'chk_car_service',
-        ];
-        yield 'ТО ниже нуля' => [
-            'UPDATE car SET last_service_mileage_at_purchase = -1 WHERE id = ?',
-            'chk_car_service',
-        ];
         yield 'ошибка VIN' => ["UPDATE car SET vin = 'I123' WHERE id = ?", 'chk_car_vin'];
         yield 'нет условия' => ['UPDATE reminder SET due_mileage = NULL WHERE car_id = ?', 'chk_reminder_due'];
         yield 'пробег ниже нуля' => ['UPDATE reminder SET due_mileage = -1 WHERE car_id = ?', 'chk_reminder_mileage'];

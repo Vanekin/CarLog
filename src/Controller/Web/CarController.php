@@ -13,6 +13,7 @@ use App\Repository\RecordRepository;
 use App\Repository\CarRepository;
 use App\Security\CarVoter;
 use App\Service\CarService;
+use App\Service\StatisticsService;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\Form\FormError;
 use Symfony\Component\Form\FormFactoryInterface;
@@ -31,6 +32,7 @@ final class CarController extends AbstractController
         private readonly CarService $service,
         private readonly FormFactoryInterface $forms,
         private readonly RecordRepository $records,
+        private readonly StatisticsService $statistics,
     ) {
     }
 
@@ -38,9 +40,11 @@ final class CarController extends AbstractController
     public function index(#[CurrentUser] User $user): Response
     {
         $items = [];
+        $lastServices = $this->records->garageMaintenance($user);
         foreach ($this->cars->garage($user) as $car) {
             $items[] = [
                 'car' => $car,
+                'maintenance' => $this->statistics->maintenance($car, $lastServices[$car->getId()] ?? null),
                 'distance' => $this->service->ownershipMileage($car),
                 'mileage' => $this->mileageForm($car)->createView(),
             ];
@@ -158,7 +162,7 @@ final class CarController extends AbstractController
             'filters' => $filters,
             'history' => $history,
             'car' => $car,
-            'distance' => $this->service->ownershipMileage($car),
+            'stats' => $this->statistics->forCar($car),
             'conflicts' => $this->service->hasMileageConflicts($car),
             'mileage' => $form,
             'showErrors' => $status === Response::HTTP_UNPROCESSABLE_ENTITY,

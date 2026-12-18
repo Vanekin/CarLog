@@ -77,7 +77,6 @@ final class GarageTest extends WebTestCase
                 'initialMileage' => '120000',
                 'currentMileage' => '130000',
                 'serviceIntervalKm' => '7500',
-                'lastServiceMileageAtPurchase' => '',
                 'vin' => '',
             ];
         }
@@ -181,7 +180,7 @@ final class GarageTest extends WebTestCase
         self::assertSame('2022-02-02', $this->row($id)['ownership_start_date']);
         self::assertSame($original, $this->db->fetchAllAssociative($sql, [$id]));
         $this->checkWarning($id, true);
-        self::assertSelectorTextContains('tbody .badge', 'До покупки');
+        self::assertSelectorTextNotContains('#history', 'До покупки');
         $this->submitCar(['ownershipStartDate' => '2022-02-01'], $id);
         self::assertResponseRedirects("/cars/$id", 303);
         $this->checkWarning($id, true);
@@ -212,6 +211,7 @@ final class GarageTest extends WebTestCase
         $this->client->loginUser($this->owner);
         $this->client->request('GET', '/cars/new');
         self::assertSelectorExists('input[name="car[serviceIntervalKm]"][value="10000"]');
+        self::assertSelectorNotExists('#car_lastServiceMileageAtPurchase');
         $new = $this->createCar(['initialMileage' => '0', 'currentMileage' => '0', 'vin' => '  ']);
         $used = $this->createCar(['currentMileage' => '128500']);
         self::assertNull($this->row($new)['vin']);
@@ -232,7 +232,6 @@ final class GarageTest extends WebTestCase
             'initialMileage' => '80000',
             'currentMileage' => '100000',
             'serviceIntervalKm' => '9000',
-            'lastServiceMileageAtPurchase' => '80000',
             'vin' => ' abc12345678901234 ',
         ], $used);
         self::assertResponseRedirects("/cars/$used", 303);
@@ -241,9 +240,10 @@ final class GarageTest extends WebTestCase
             '9 000 км', 'ABC12345678901234'] as $text) {
             self::assertSelectorTextContains('main', $text);
         }
-        self::assertSame(80000, $this->row($used)['last_service_mileage_at_purchase']);
         $this->client->request('GET', '/cars');
         self::assertSelectorTextNotContains('main', 'ABC12345678901234');
+        $this->client->request('GET', "/cars/$used/edit");
+        self::assertSelectorNotExists('#car_lastServiceMileageAtPurchase');
         $this->submitCar([], $used);
         self::assertResponseRedirects("/cars/$used", 303);
         $this->submitCar(['vin' => 'abc12345678901234'], $new);
@@ -351,9 +351,6 @@ final class GarageTest extends WebTestCase
         yield 'нулевой интервал' => ['serviceIntervalKm', '0'];
         yield 'дробный интервал' => ['serviceIntervalKm', '1.1'];
         yield 'нет интервала' => ['serviceIntervalKm', ''];
-        yield 'ТО выше начального' => ['lastServiceMileageAtPurchase', '120001'];
-        yield 'отрицательное ТО' => ['lastServiceMileageAtPurchase', '-1'];
-        yield 'дробное ТО' => ['lastServiceMileageAtPurchase', '123.4'];
         yield 'владелец' => ['owner', '1'];
         yield 'идентификатор' => ['id', '1'];
         yield 'дата создания' => ['createdAt', '2020-01-01'];
@@ -378,6 +375,10 @@ final class GarageTest extends WebTestCase
         $sql = 'SELECT r.*, k.slug FROM record r JOIN category k ON k.id = r.category_id WHERE car_id = ? ORDER BY r.id';
         foreach ([[0, 0], [120000, 120000], [0, 15000], [120000, 150000]] as [$initial, $current]) {
             $id = $this->createCar(['initialMileage' => (string) $initial, 'currentMileage' => (string) $current]);
+            $this->client->request('GET', "/cars/$id");
+            self::assertSelectorTextContains('#metrics', 'Общие расходы 0,00 ₽');
+            self::assertSelectorTextContains('#statistics', 'Количество заправок 0');
+            self::assertSelectorTextContains('#statistics', 'Нет данных');
             $rows = $this->db->fetchAllAssociative($sql, [$id]);
             self::assertCount($initial === $current ? 0 : 1, $rows);
             if ($initial !== $current) {

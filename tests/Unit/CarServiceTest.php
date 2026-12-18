@@ -163,7 +163,7 @@ final class CarServiceTest extends TestCase
 
     /**
      * @return array{brand: string, model: string, year: int, fuelType: string, ownershipStartDate: DateTimeImmutable,
-     *     initialMileage: int, currentMileage: int, serviceIntervalKm: int, vin: null, lastServiceMileageAtPurchase: null}
+     *     initialMileage: int, currentMileage: int, serviceIntervalKm: int, vin: null}
      */
     private function data(int $initial, int $current): array
     {
@@ -177,7 +177,6 @@ final class CarServiceTest extends TestCase
             'currentMileage' => $current,
             'serviceIntervalKm' => 7500,
             'vin' => null,
-            'lastServiceMileageAtPurchase' => null,
         ];
     }
 }

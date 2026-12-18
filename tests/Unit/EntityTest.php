@@ -37,7 +37,7 @@ final class EntityTest extends TestCase
         self::assertSame(['ROLE_USER'], $owner->getRoles());
         self::assertFalse($owner->isVerified());
         self::assertFalse($owner->isBlocked());
-        self::assertNull($car->getLastServiceMileageAtPurchase());
+        self::assertSame(10000, $car->getServiceIntervalKm());
 
         $reminder = new Reminder($car, 'ТО', dueMileage: 0);
         self::assertSame($car, $reminder->getCar());

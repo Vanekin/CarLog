@@ -43,8 +43,6 @@ class Car
         private int $serviceIntervalKm,
         #[ORM\Column(length: 17, nullable: true)]
         private ?string $vin = null,
-        #[ORM\Column(nullable: true)]
-        private ?int $lastServiceMileageAtPurchase = null,
     ) {
         $this->vin = self::normalizeVin($vin);
         $this->createdAt = new DateTimeImmutable();
@@ -67,7 +65,6 @@ class Car
         int $currentMileage,
         int $serviceIntervalKm,
         ?string $vin,
-        ?int $lastServiceMileageAtPurchase,
     ): void {
         $this->brand = $brand;
         $this->model = $model;
@@ -78,7 +75,6 @@ class Car
         $this->currentMileage = $currentMileage;
         $this->serviceIntervalKm = $serviceIntervalKm;
         $this->vin = self::normalizeVin($vin);
-        $this->lastServiceMileageAtPurchase = $lastServiceMileageAtPurchase;
     }
 
     public function setCurrentMileage(int $mileage): void
@@ -120,11 +116,6 @@ class Car
         return $this->fuelType;
     }
 
-    public function isBeforePurchase(DateTimeImmutable $date): bool
-    {
-        return $date->format('Y-m-d') < $this->ownershipStartDate->format('Y-m-d');
-    }
-
     public function getOwnershipStartDate(): DateTimeImmutable
     {
         return $this->ownershipStartDate;
@@ -148,11 +139,6 @@ class Car
     public function getVin(): ?string
     {
         return $this->vin;
-    }
-
-    public function getLastServiceMileageAtPurchase(): ?int
-    {
-        return $this->lastServiceMileageAtPurchase;
     }
 
     public function getCreatedAt(): DateTimeImmutable

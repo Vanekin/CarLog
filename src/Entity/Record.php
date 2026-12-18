@@ -58,11 +58,6 @@ class Record
         $this->liters = $liters;
     }
 
-    public function isBeforePurchase(): bool
-    {
-        return $this->car->isBeforePurchase($this->date);
-    }
-
     public function getId(): ?int
     {
         return $this->id;

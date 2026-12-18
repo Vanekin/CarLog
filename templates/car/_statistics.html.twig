@@ -1,0 +1,91 @@
+{% import '_format.html.twig' as fmt %}
+{% set service = stats.maintenance %}
+{% set hint = 'Рассчитано по введённым заправкам и пробегу за время владения. Фактический расход топлива может отличаться.' %}
+
+<section class="mb-4" aria-label="Статистика автомобиля">
+    <div id="metrics" class="row row-cols-2 row-cols-xl-4 g-3 mb-3">
+        {% for label, value in {
+            'Общие расходы': fmt.decimal(stats.total) ~ ' ₽',
+            'Пробег за время владения': stats.distance|number_format(0, ',', ' ') ~ ' км',
+            'Стоимость километра': stats.costPerKilometer is null ? null : fmt.decimal(stats.costPerKilometer) ~ ' ₽/км',
+            'Средний расход (расчётный)': stats.consumption is null ? null : fmt.decimal(stats.consumption) ~ ' л/100 км'
+        } %}
+            <div class="col">
+                <dl class="card h-100 bg-body-tertiary p-3 mb-0">
+                    <dt class="text-body-secondary fw-normal small mb-1">
+                        {{ label }}
+                        {% if loop.last %}<abbr title="{{ hint }}" aria-label="{{ hint }}">ⓘ</abbr>{% endif %}
+                    </dt>
+                    <dd class="mb-0 mt-auto {{ value is null ? 'text-body-secondary' : 'fs-5 fw-semibold' }}">
+                        {{ value ?? 'Недостаточно данных' }}
+                    </dd>
+                </dl>
+            </div>
+        {% endfor %}
+    </div>
+
+    <button class="btn btn-outline-primary collapsed" type="button" data-bs-toggle="collapse"
+            data-bs-target="#statistics" aria-expanded="false" aria-controls="statistics">
+        Подробная статистика
+    </button>
+    <div class="collapse" id="statistics">
+        <div class="row g-3 pt-3">
+            <section class="col-xl-3">
+                <div class="card h-100 bg-body-tertiary p-3">
+                    <h2 class="h5 mb-3">Топливо</h2>
+                    <dl class="mb-0">
+                        <dt class="small text-body-secondary">Расходы на топливо</dt>
+                        <dd>{{ fmt.decimal(stats.fuelExpenses) }} ₽</dd>
+                        <dt class="small text-body-secondary">Всего заправлено</dt>
+                        <dd>{{ fmt.decimal(stats.liters) }} л</dd>
+                        <dt class="small text-body-secondary">Количество заправок</dt>
+                        <dd>{{ stats.refuelings }}</dd>
+                        <dt class="small text-body-secondary">Средняя цена топлива</dt>
+                        <dd>{{ stats.averagePrice is null ? 'Недостаточно данных' : fmt.decimal(stats.averagePrice) ~ ' ₽/л' }}</dd>
+                    </dl>
+                    <p class="small text-body-secondary mb-0">В средней цене учтены только платные заправки.</p>
+                </div>
+            </section>
+            <section class="col-xl-4">
+                <div class="card h-100 bg-body-tertiary p-3">
+                    <h2 class="h5 mb-3">Техническое обслуживание</h2>
+                    <dl class="row">
+                        <dt class="col-6 text-body-secondary fw-normal">Последнее ТО</dt>
+                        <dd class="col-6 text-end">{{ service.last is null ? 'Нет данных' : service.last|number_format(0, ',', ' ') ~ ' км' }}</dd>
+                        <dt class="col-6 text-body-secondary fw-normal">Интервал ТО</dt>
+                        <dd class="col-6 text-end">{{ service.interval|number_format(0, ',', ' ') }} км</dd>
+                        <dt class="col-6 text-body-secondary fw-normal">Следующее ТО</dt>
+                        <dd class="col-6 text-end">{{ service.next|number_format(0, ',', ' ') }} км</dd>
+                    </dl>
+                    <div>{% include 'car/_maintenance.html.twig' with {service: service} only %}</div>
+                    {% if service.fromPurchase %}
+                        <p class="small text-body-secondary mt-3 mb-0">Расчёт выполнен от пробега при покупке, поскольку отсутствуют подходящие записи ТО.</p>
+                    {% endif %}
+                </div>
+            </section>
+            <section class="col-xl-5">
+                <div class="card h-100 bg-body-tertiary p-3">
+                    <h2 class="h5 mb-3">Расходы по категориям</h2>
+                    <table class="table table-sm mb-0">
+                        <thead>
+                            <tr>
+                                <th scope="col">Категория</th>
+                                <th scope="col" class="text-end">Сумма</th>
+                                <th scope="col" class="text-end">Доля</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for slug, category in stats.categories %}
+                                <tr data-category="{{ slug }}">
+                                    <th scope="row" class="fw-normal">{{ category.name }}</th>
+                                    <td class="text-end">{{ fmt.decimal(category.amount) }} ₽</td>
+                                    <td class="text-end">{{ fmt.decimal(category.percentage) }}%</td>
+                                </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            </section>
+        </div>
+    </div>
+</section>

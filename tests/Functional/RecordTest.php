@@ -122,12 +122,184 @@ final class RecordTest extends WebTestCase
         self::assertSame($expected, $this->current());
     }
 
+    private function checkMetrics(string $total, string $distance, string $cost, string $consumption): void
+    {
+        $page = $this->client->request('GET', $this->url);
+        self::assertResponseIsSuccessful();
+        self::assertSame(
+            [$total, $distance, $cost, $consumption],
+            $page->filter('#metrics dd')->each(static fn (Crawler $dd): string => $dd->text()),
+        );
+    }
+
+    /** @param array<string, string> $fields */
+    private function editCar(array $fields): void
+    {
+        $form = $this->client->request('GET', "$this->url/edit")->filter('form[name=car]')->form();
+        $this->client->request('POST', "$this->url/edit", ['car' => $fields + $form->getPhpValues()['car']]);
+        self::assertResponseRedirects($this->url, 303);
+    }
+
+    public function testEmptyAndManualMileageStatistics(): void
+    {
+        $this->client->loginUser($this->owner);
+        $missing = 'Недостаточно данных';
+        $this->checkMetrics('0,00 ₽', '0 км', $missing, $missing);
+        self::assertSelectorExists('#statistics.collapse:not(.show)');
+        self::assertSelectorExists('[aria-controls=statistics][aria-expanded=false]');
+        self::assertSelectorTextContains('#statistics', 'Нет данных');
+        self::assertSelectorTextContains('#statistics', '130 000 км');
+        self::assertSelectorTextContains('#statistics', '0,00 л');
+        self::assertSelectorCount(6, '#statistics tbody tr');
+        self::assertSelectorNotExists('[data-category=mileage]');
+        $form = $this->client->getCrawler()->filter("form[name=mileage_$this->id]")->form();
+        $this->client->submit($form, ["mileage_{$this->id}[currentMileage]" => '125000']);
+        self::assertResponseRedirects($this->url, 303);
+        $this->checkMetrics('0,00 ₽', '5 000 км', '0,00 ₽/км', $missing);
+        self::assertSelectorTextContains('[data-maintenance=normal]', 'До ТО 5 000 км');
+        self::assertSelectorTextContains('#statistics', 'Количество заправок 0');
+        self::assertSelectorTextContains('#history', 'Найдено записей: 1');
+    }
+
+    public function testRecalculateAfterRecordChangesAndD03(): void
+    {
+        $this->client->loginUser($this->owner);
+        $missing = 'Недостаточно данных';
+        $repair = $this->add(120000, ['amount' => '150']);
+        $this->checkMetrics('150,00 ₽', '0 км', $missing, $missing);
+        $fuel = $this->add(120000, ['category' => 'fuel', 'liters' => '10', 'amount' => '500']);
+        $this->checkMetrics('650,00 ₽', '0 км', $missing, $missing);
+        self::assertSelectorTextContains('#statistics', '50,00 ₽/л');
+        $this->submit(['mileage' => '121000', 'amount' => '900', 'liters' => '15'], $fuel);
+        $this->checkMetrics('1 050,00 ₽', '1 000 км', '1,05 ₽/км', '1,50 л/100 км');
+        self::assertSelectorTextContains('#statistics', '60,00 ₽/л');
+        $this->submit(['category' => 'other'], $fuel);
+        $this->checkMetrics('1 050,00 ₽', '1 000 км', '1,05 ₽/км', $missing);
+        self::assertSelectorTextContains('[data-category=other]', '900,00 ₽');
+        $this->submit(['category' => 'fuel', 'liters' => '20'], $fuel);
+        $this->remove($repair, 121000);
+        $this->checkMetrics('900,00 ₽', '1 000 км', '0,90 ₽/км', '2,00 л/100 км');
+        $this->editCar(['initialMileage' => '119000']);
+        $this->checkMetrics('900,00 ₽', '2 000 км', '0,45 ₽/км', '1,00 л/100 км');
+        $this->remove($fuel, 119000);
+        $this->checkMetrics('0,00 ₽', '0 км', $missing, $missing);
+    }
+
+    public function testFreeMixedAndConflictingFuelAcrossPurchaseDate(): void
+    {
+        $this->client->loginUser($this->owner);
+        $fields = ['category' => 'fuel', 'liters' => '50', 'date' => '2021-12-01'];
+        $this->add(121000, $fields);
+        $this->checkMetrics('0,00 ₽', '1 000 км', '0,00 ₽/км', '5,00 л/100 км');
+        self::assertSelectorTextContains('#statistics', 'Средняя цена топлива Недостаточно данных');
+        $this->add(119000, $fields + ['amount' => '3000']);
+        $this->add(125000, $fields + ['amount' => '3000']);
+        $this->editCar(['currentMileage' => '121000']);
+        $this->checkMetrics('6 000,00 ₽', '1 000 км', '6,00 ₽/км', '15,00 л/100 км');
+        self::assertSelectorCount(1, '.alert-warning');
+        self::assertSelectorTextContains('#statistics', '150,00 л');
+        self::assertSelectorTextContains('#statistics', 'Количество заправок 3');
+        self::assertSelectorTextContains('#statistics', '60,00 ₽/л');
+        self::assertSelectorTextContains('[data-category=fuel]', '100,00%');
+        self::assertSelectorTextNotContains('#history', 'До покупки');
+        $before = $this->client->getCrawler()->filter('#statistics')->text();
+        $this->editCar(['ownershipStartDate' => '2021-11-30']);
+        $this->checkMetrics('6 000,00 ₽', '1 000 км', '6,00 ₽/км', '15,00 л/100 км');
+        self::assertSame($before, $this->client->getCrawler()->filter('#statistics')->text());
+        self::assertSelectorCount(1, '.alert-warning');
+    }
+
+    public function testMaintenanceUpdatesAndConflicts(): void
+    {
+        $this->client->loginUser($this->owner);
+        $old = $this->add(115000, ['category' => 'maintenance', 'date' => '2020-01-01']);
+        $this->client->followRedirect();
+        self::assertSelectorTextContains('[data-maintenance=normal]', 'До ТО 5 000 км');
+        $last = $this->add(125000, ['category' => 'maintenance', 'date' => '2022-01-01']);
+        $this->add(123000, ['category' => 'maintenance', 'date' => '2022-02-01']);
+        $this->add(145000, ['category' => 'maintenance', 'amount' => '350']);
+        $this->add(150000, ['category' => 'maintenance', 'amount' => '150']);
+        $this->editCar(['currentMileage' => '130000']);
+        $this->checkMetrics('500,00 ₽', '10 000 км', '0,05 ₽/км', 'Недостаточно данных');
+        self::assertSelectorTextContains('#statistics', 'Последнее ТО 125 000 км');
+        self::assertSelectorCount(1, '.alert-warning');
+        $this->submit(['mileage' => '126000'], $last);
+        $this->client->followRedirect();
+        self::assertSelectorTextContains('[data-maintenance=normal]', 'До ТО 6 000 км');
+        $this->remove($last, 130000);
+        $this->client->followRedirect();
+        self::assertSelectorTextContains('[data-maintenance=normal]', 'До ТО 3 000 км');
+        $this->editCar(['serviceIntervalKm' => '7500']);
+        $this->client->followRedirect();
+        self::assertSelectorTextContains('[data-maintenance=soon]', 'До ТО 500 км');
+        $this->editCar(['currentMileage' => '120000']);
+        $this->remove($old, 120000);
+        $this->client->followRedirect();
+        self::assertSelectorTextContains('#statistics', 'Нет данных');
+        self::assertSelectorTextContains('#statistics', 'Расчёт выполнен от пробега при покупке');
+        self::assertSelectorTextContains('[data-maintenance=normal]', 'До ТО 7 500 км');
+    }
+
+    public function testPurchaseDateChangesOnlyConflict(): void
+    {
+        $this->client->loginUser($this->owner);
+        $this->add(115000, ['category' => 'maintenance', 'date' => '2021-12-30', 'amount' => '200']);
+        $this->add(125000, ['category' => 'fuel', 'liters' => '50', 'date' => '2021-12-31', 'amount' => '3000']);
+        $this->checkMetrics('3 200,00 ₽', '5 000 км', '0,64 ₽/км', '1,00 л/100 км');
+        self::assertSelectorNotExists('.alert-warning');
+        self::assertSelectorTextSame('[data-maintenance=due]', 'Пора пройти ТО');
+        $details = $this->client->getCrawler()->filter('#statistics')->text();
+        $this->editCar(['ownershipStartDate' => '2021-12-30']);
+        $this->checkMetrics('3 200,00 ₽', '5 000 км', '0,64 ₽/км', '1,00 л/100 км');
+        self::assertSelectorCount(1, '.alert-warning');
+        self::assertSame($details, $this->client->getCrawler()->filter('#statistics')->text());
+    }
+
+    public function testFilterTotalsAcrossPages(): void
+    {
+        $this->client->loginUser($this->owner);
+        $this->add(120000, ['category' => 'maintenance', 'date' => '2021-12-31', 'amount' => '10']);
+        $this->add(119000, ['category' => 'other', 'date' => '2022-01-01', 'amount' => '20']);
+        $this->add(121000, ['category' => 'mileage']);
+        $this->add(121000, ['category' => 'fine', 'date' => '2022-01-01']);
+        $this->db->executeStatement(
+            "INSERT INTO record (car_id,category_id,created_at,date,amount,mileage)
+             SELECT ?, id, now(), '2022-01-02', 1.01, 120000 FROM category, generate_series(1,26) WHERE slug = 'fine'",
+            [$this->id],
+        );
+        $original = $this->rows();
+        foreach ([
+            '' => '56,26',
+            'category=other' => '20,00',
+            'from=2022-01-01' => '46,26',
+            'to=2021-12-31' => '10,00',
+            'from=2021-12-31&to=2022-01-01' => '30,00',
+            'category=fine&from=2022-01-01&to=2022-01-02' => '26,26',
+            'category=fine&from=2022-01-01&to=2022-01-02&page=2' => '26,26',
+            'category=mileage' => '0,00',
+            'category=fuel' => '0,00',
+        ] as $query => $expected) {
+            $this->client->request('GET', "$this->url?$query");
+            self::assertSelectorTextSame('#filtered-expenses', "Сумма расходов по фильтру: $expected ₽");
+            self::assertSelectorTextContains('#metrics', '56,26 ₽');
+            self::assertSelectorTextContains('#statistics', 'Последнее ТО 120 000 км');
+            self::assertSelectorCount(1, '.alert-warning');
+        }
+        self::assertSelectorTextContains('#history', 'Найдено записей: 0');
+        $this->client->request('GET', "$this->url?from=2022-02-01&to=2022-01-01");
+        self::assertSelectorExists('#history .invalid-feedback');
+        self::assertSelectorNotExists('#filtered-expenses');
+        self::assertSame($original, $this->rows());
+        self::assertSame(121000, $this->current());
+    }
+
     public function testEmptyJournalAndDefaults(): void
     {
         $this->client->loginUser($this->owner);
         $this->client->request('GET', $this->url);
         self::assertSelectorTextContains('main', 'В бортжурнале пока нет записей');
         $this->client->request('GET', "$this->url/records/new");
+        self::assertSelectorNotExists('#before-purchase');
         self::assertSelectorExists('#record_date[value="' . date('Y-m-d') . '"]');
         self::assertSelectorExists('#record_mileage[value="120000"]');
         self::assertSelectorNotExists('[name*="fullTank"]');
@@ -153,14 +325,14 @@ final class RecordTest extends WebTestCase
         self::assertSame(130000, $this->current());
         $this->client->followRedirect();
         self::assertSelectorExists('.alert-success');
-        self::assertCount(7, $this->client->getCrawler()->filter('tbody tr'));
+        self::assertCount(7, $this->client->getCrawler()->filter('#history tbody tr'));
         foreach ($slugs as $slug) {
             $page = $this->client->request('GET', "$this->url?category=$slug");
             self::assertResponseIsSuccessful();
-            self::assertCount(1, $page->filter('tbody tr'));
+            self::assertCount(1, $page->filter('#history tbody tr'));
             self::assertSelectorExists("option[value='$slug'][selected]");
-            self::assertSelectorTextContains('tbody td:nth-child(4)', $slug === 'mileage' ? '—' : '3 500,01 ₽');
-            self::assertSelectorTextContains('tbody td:nth-child(5)', $slug === 'fuel' ? '55,25 л' : '—');
+            self::assertSelectorTextContains('#history tbody td:nth-child(4)', $slug === 'mileage' ? '—' : '3 500,01 ₽');
+            self::assertSelectorTextContains('#history tbody td:nth-child(5)', $slug === 'fuel' ? '55,25 л' : '—');
         }
     }
 
@@ -194,7 +366,7 @@ final class RecordTest extends WebTestCase
         ], status: 422);
         self::assertSelectorExists('form[name=record] .invalid-feedback, form[name=record] .alert-danger');
         if (!isset($changes['date'])) {
-            self::assertSelectorExists('#before-purchase:not([hidden])');
+            self::assertSelectorNotExists('#before-purchase');
         }
         if (!isset($changes['description'])) {
             self::assertSelectorTextContains('#record_description', 'Пример');
@@ -211,13 +383,13 @@ final class RecordTest extends WebTestCase
             'category' => 'fuel', 'amount' => '0', 'liters' => '1.23', 'description' => $description,
         ]);
         $this->client->followRedirect();
-        self::assertSelectorTextContains('tbody', '0,00 ₽');
-        self::assertSelectorTextContains('tbody', $description);
-        self::assertSelectorNotExists('tbody script');
+        self::assertSelectorTextContains('#history tbody', '0,00 ₽');
+        self::assertSelectorTextContains('#history tbody', $description);
+        self::assertSelectorNotExists('#history tbody script');
         self::assertSame('1.23', $this->rows()[$id]['liters']);
         $this->submit(['category' => 'repair', 'amount' => '99999999,99'], $id);
         $this->client->followRedirect();
-        self::assertSelectorTextContains('tbody', '99 999 999,99 ₽');
+        self::assertSelectorTextContains('#history tbody', '99 999 999,99 ₽');
         $original = $this->rows();
         self::assertNull($original[$id]['liters']);
         self::assertSame('99999999.99', $original[$id]['amount']);
@@ -335,9 +507,9 @@ final class RecordTest extends WebTestCase
         $old = $this->add(0, ['date' => '2021-12-31']);
         $this->client->followRedirect();
         self::assertSelectorNotExists('.alert-warning');
-        self::assertSelectorTextContains('tbody .badge', 'До покупки');
+        self::assertSelectorTextNotContains('#history', 'До покупки');
         $this->client->request('GET', "/records/$old/edit");
-        self::assertSelectorExists('#before-purchase:not([hidden])');
+        self::assertSelectorNotExists('#before-purchase');
         $first = $this->add(1, ['date' => '2022-01-01']);
         $second = $this->add(2);
         $page = $this->client->request('GET', "$this->url?category=insurance");
@@ -349,7 +521,7 @@ final class RecordTest extends WebTestCase
         $this->submit(['mileage' => '120000'], $first);
         $page = $this->client->followRedirect();
         self::assertSelectorNotExists('.alert-warning');
-        self::assertCount(2, $page->filter('tbody .badge'));
+        self::assertCount(0, $page->filter('#history tbody .badge'));
     }
 
     public function testOrderingAndInclusiveFilters(): void
@@ -381,7 +553,7 @@ final class RecordTest extends WebTestCase
         foreach (['from=2022-02-02&to=2022-02-01', 'to=2022-02-31', 'from=2022-01-02x', 'category=bad'] as $query) {
             $this->client->request('GET', "$this->url?$query");
             self::assertSelectorExists('#history .invalid-feedback');
-            self::assertSelectorNotExists('tbody');
+            self::assertSelectorNotExists('#history tbody');
         }
     }
 
@@ -394,12 +566,12 @@ final class RecordTest extends WebTestCase
             [$this->id],
         );
         $page = $this->client->request('GET', "$this->url?category=fine");
-        self::assertCount(25, $page->filter('tbody tr'));
+        self::assertCount(25, $page->filter('#history tbody tr'));
         self::assertSelectorTextContains('#history', 'Найдено записей: 26');
         $next = $page->selectLink('Далее')->link();
         self::assertStringContainsString('category=fine', $next->getUri());
         $page = $this->client->click($next);
-        self::assertCount(1, $page->filter('tbody tr'));
+        self::assertCount(1, $page->filter('#history tbody tr'));
     }
 
     public function testGuestAndInvalidRoutes(): void
@@ -444,7 +616,7 @@ final class RecordTest extends WebTestCase
         $em->flush();
         $this->client->request('GET', '/cars/' . $other->getId() . '?category=repair');
         self::assertResponseIsSuccessful();
-        self::assertSelectorNotExists('tbody');
+        self::assertSelectorNotExists('#history tbody');
         self::assertSelectorNotExists('.alert-warning');
         self::assertSelectorTextNotContains('main', $description);
         $stack = new RequestStack();

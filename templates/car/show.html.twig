@@ -25,37 +25,19 @@
     {% endif %}
 
     <dl class="card bg-body-tertiary flex-row px-4 py-3 mb-3">
-        {% for label, value in {'Текущий пробег': car.currentMileage, 'За время владения': distance, 'При покупке': car.initialMileage} %}
+        {% for label, value in {
+            'Текущий пробег': car.currentMileage|number_format(0, ',', ' ') ~ ' км',
+            'При покупке': car.initialMileage|number_format(0, ',', ' ') ~ ' км',
+            'Дата покупки': car.ownershipStartDate|date('d.m.Y'),
+            'VIN': car.vin ?? 'Не указано'
+        } %}
             <div class="col {{ loop.first ? '' : 'border-start ps-4' }}">
-                <dt class="text-body-secondary fw-normal">{{ label }}</dt>
-                <dd class="fs-3 fw-semibold mb-0">{{ value|number_format(0, ',', ' ') }} км</dd>
+                <dt class="text-body-secondary fw-normal small">{{ label }}</dt>
+                <dd class="fw-semibold mb-0">{{ value }}</dd>
             </div>
         {% endfor %}
     </dl>
 
-    <div class="row g-4 mb-4">
-        <div class="col">
-            <section class="card bg-body-tertiary h-100 px-4 py-3">
-                <h2 class="h6 mb-2">Автомобиль</h2>
-                <dl class="row mb-0">
-                    <dt class="col-5 fw-normal text-body-secondary">Дата покупки</dt>
-                    <dd class="col-7">{{ car.ownershipStartDate|date('d.m.Y') }}</dd>
-                    <dt class="col-5 fw-normal text-body-secondary">VIN</dt>
-                    <dd class="col-7 mb-0">{{ car.vin ?? 'Не указано' }}</dd>
-                </dl>
-            </section>
-        </div>
-        <div class="col">
-            <section class="card bg-body-tertiary h-100 px-4 py-3">
-                <h2 class="h6 mb-2">Техническое обслуживание</h2>
-                <dl class="row mb-0">
-                    <dt class="col-7 fw-normal text-body-secondary">Интервал ТО</dt>
-                    <dd class="col-5">{{ car.serviceIntervalKm|number_format(0, ',', ' ') }} км</dd>
-                    <dt class="col-7 fw-normal text-body-secondary">Последнее ТО до покупки</dt>
-                    <dd class="col-5 mb-0">{{ car.lastServiceMileageAtPurchase is null ? 'Не указано' : car.lastServiceMileageAtPurchase|number_format(0, ',', ' ') ~ ' км' }}</dd>
-                </dl>
-            </section>
-        </div>
-    </div>
+    {% include 'car/_statistics.html.twig' with {stats: stats} only %}
     {% include 'record/_history.html.twig' %}
 {% endblock %}

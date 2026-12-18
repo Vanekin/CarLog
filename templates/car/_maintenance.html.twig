@@ -1,0 +1,10 @@
+{% set colors = {normal: 'text-bg-success', soon: 'text-bg-warning', due: 'service-due', overdue: 'text-bg-danger'} %}
+<span class="badge fs-6 fw-medium {{ colors[service.state] }}" data-maintenance="{{ service.state }}">
+    {% if service.state == 'overdue' %}
+        ТО просрочено на {{ service.overdue|number_format(0, ',', ' ') }} км
+    {% elseif service.state == 'due' %}
+        Пора пройти ТО
+    {% else %}
+        До ТО {{ service.remaining|number_format(0, ',', ' ') }} км
+    {% endif %}
+</span>

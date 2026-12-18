@@ -7,16 +7,11 @@
     <div class="col-xl-9 col-xxl-8 mx-auto">
         <h1 class="h2">{{ heading }}</h1>
         <p class="text-body-secondary text-break">{{ car.brand }} {{ car.model }}</p>
-        {{ form_start(form, {attr: {novalidate: 'novalidate', class: 'card bg-body-tertiary p-4',
-            'data-purchase': car.ownershipStartDate|date('Y-m-d')}}) }}
+        {{ form_start(form, {attr: {novalidate: 'novalidate', class: 'card bg-body-tertiary p-4', id: 'record-form'}}) }}
             {{ form_errors(form) }}
             <div class="row gx-4">
                 <div class="col-6">{{ form_row(form.category) }}</div>
                 <div class="col-6">{{ form_row(form.date) }}</div>
-            </div>
-            <div id="before-purchase" class="alert alert-warning" role="status" {% if not beforePurchase %}hidden{% endif %}>
-                <h2 class="h5">Запись до начала владения</h2>
-                Указанная дата предшествует дате покупки автомобиля. Запись сохранится в истории эксплуатации, но не будет учитываться в финансовой статистике текущего владельца.
             </div>
             <div class="row gx-4">
                 <div class="col-6">{{ form_row(form.mileage) }}</div>

@@ -88,8 +88,6 @@ final class RecordServiceTest extends TestCase
         $car = new Car(
             $this->car->getOwner(), 'А', 'Б', 2020, 'Газ', $this->date->setTime(15, 30), 120000, 130000, 10000,
         );
-        $record = new Record($car, $this->category, $this->date, 120000, '0.00');
-        self::assertFalse($record->isBeforePurchase());
         self::assertSame([], $this->service()->save($car, [
             'category' => $this->category, 'date' => new DateTimeImmutable(), 'mileage' => 130000,
             'amount' => '0', 'liters' => null, 'description' => null,
@@ -111,11 +109,11 @@ final class RecordServiceTest extends TestCase
         $record = $this->created;
         self::assertSame('99999999.99', $record->getAmount());
         self::assertSame('1.20', $record->getLiters());
-        self::assertFalse($record->isBeforePurchase());
+        self::assertSame($this->date, $record->getDate());
         $data['category'] = new Category('Обновление пробега', 'mileage', false);
         $data['date'] = $this->date->modify('-1 day');
         self::assertSame([], $service->save($this->car, $data, $record));
-        self::assertTrue($record->isBeforePurchase());
+        self::assertSame($data['date'], $record->getDate());
         self::assertSame('0.00', $record->getAmount());
         self::assertNull($record->getLiters());
     }

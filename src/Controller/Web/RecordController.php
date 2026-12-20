@@ -8,6 +8,7 @@ use App\Entity\Car;
 use App\Entity\Record;
 use App\Form\RecordType;
 use App\Security\CarVoter;
+use App\Security\RecordDeleteToken;
 use App\Service\RecordService;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\Form\FormError;
@@ -45,7 +46,7 @@ final class RecordController extends AbstractController
         $car = $record->getCar();
         $this->denyAccessUnlessGranted(CarVoter::ACCESS, $car);
         $token = $request->request->all()['_token'] ?? null;
-        $key = 'delete_record_' . $record->getId() . '_' . $record->getMileage();
+        $key = RecordDeleteToken::id($record);
         if (!is_string($token) || !$this->isCsrfTokenValid($key, $token)) {
             throw $this->createAccessDeniedException();
         }

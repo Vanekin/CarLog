@@ -8,7 +8,7 @@
                 <h2 class="modal-title fs-5 text-break" id="update-title-{{ car.id }}">{{ car.brand }} {{ car.model }}</h2>
             </div>
             <div class="modal-body">
-                <p>Текущий пробег: <strong>{{ car.currentMileage|number_format(0, ',', ' ') }} км</strong></p>
+                <p>Текущий пробег: <strong data-stat="currentMileage">{{ car.currentMileage|number_format(0, ',', ' ') }} км</strong></p>
                 {{ form_errors(mileage) }}
                 {{ form_row(mileage.currentMileage) }}
             </div>

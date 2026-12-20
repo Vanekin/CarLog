@@ -23,3 +23,17 @@
     background-color: var(--bs-orange);
     color: var(--bs-black);
 }
+
+.chart-area {
+    height: 320px;
+}
+
+@media (scripting: none) {
+    #statistics {
+        display: block;
+    }
+
+    .statistics-toggle, [data-bs-target="#delete-record"] {
+        display: none;
+    }
+}

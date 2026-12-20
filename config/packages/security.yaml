@@ -27,7 +27,7 @@ security:
                 invalidate_session: true
 
     access_control:
-        - { path: '^/(?:cars|records)(?:/|$)', roles: ROLE_USER }
+        - { path: '^/(?:cars|records|api)(?:/|$)', roles: ROLE_USER }
 
 when@test:
     security:

@@ -6,6 +6,7 @@ namespace App\Service;
 
 use App\Entity\Car;
 use App\Repository\RecordRepository;
+use DateTimeImmutable;
 
 final readonly class StatisticsService
 {
@@ -24,6 +25,27 @@ final readonly class StatisticsService
         private FuelConsumptionCalculator $fuel,
         private MaintenancePredictor $predictor,
     ) {
+    }
+
+    /** @return list<array{month: string, label: string, amount: string}> */
+    public function monthlyExpenses(Car $car, DateTimeImmutable $today): array
+    {
+        $names = ['Янв.', 'Февр.', 'Март', 'Апр.', 'Май', 'Июнь', 'Июль', 'Авг.', 'Сент.', 'Окт.', 'Нояб.', 'Дек.'];
+        // Сначала переходим на первое число, чтобы 29–31-е не смещали границы.
+        $end = $today->modify('first day of next month')->setTime(0, 0);
+        $start = $end->modify('-12 months');
+        $amounts = $this->records->monthlyExpenses($car, $start, $end);
+        $months = [];
+        for ($date = $start; $date < $end; $date = $date->modify('+1 month')) {
+            $month = $date->format('Y-m');
+            $months[] = [
+                'month' => $month,
+                'label' => $names[(int) $date->format('n') - 1] . ' ' . $date->format('Y'),
+                'amount' => $amounts[$month] ?? '0.00',
+            ];
+        }
+
+        return $months;
     }
 
     public function maintenance(Car $car, ?int $last): MaintenanceForecast

@@ -8,11 +8,11 @@ use App\Entity\Car;
 use App\Entity\User;
 use App\Form\CarType;
 use App\Form\MileageType;
-use App\Form\RecordFilterType;
 use App\Repository\RecordRepository;
 use App\Repository\CarRepository;
 use App\Security\CarVoter;
 use App\Service\CarService;
+use App\Service\RecordHistory;
 use App\Service\StatisticsService;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\Form\FormError;
@@ -32,6 +32,7 @@ final class CarController extends AbstractController
         private readonly CarService $service,
         private readonly FormFactoryInterface $forms,
         private readonly RecordRepository $records,
+        private readonly RecordHistory $history,
         private readonly StatisticsService $statistics,
     ) {
     }
@@ -150,13 +151,8 @@ final class CarController extends AbstractController
 
     private function details(Request $request, Car $car, FormInterface $form, int $status = Response::HTTP_OK): Response
     {
-        $filters = $this->forms->createNamed('', RecordFilterType::class, null, [
-            'action' => $this->generateUrl('app_car_show', ['id' => $car->getId()]),
-        ]);
-        $query = $request->query->all();
-        $filters->submit(array_intersect_key($query, $filters->all()));
-        $page = filter_var($query['page'] ?? 1, FILTER_VALIDATE_INT) ?: 1;
-        $history = $filters->isValid() ? $this->records->history($car, $page, ...$filters->getData()) : null;
+        $filters = $this->history->filters($request, $car);
+        $history = $filters->isValid() ? $this->history->page($request, $car, $filters) : null;
 
         return $this->render('car/show.html.twig', [
             'filters' => $filters,

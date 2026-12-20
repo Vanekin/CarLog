@@ -1,3 +1,6 @@
+import {setupStatistics} from './statistics.js';
+import {setupDelete} from './record-delete.js';
+
 const editor = document.querySelector('#record-form');
 if (editor) {
     const category = editor.querySelector('#record_category');
@@ -19,11 +22,9 @@ if (editor) {
     updateFields();
 }
 
-const modal = document.querySelector('#delete-record');
-modal?.addEventListener('show.bs.modal', event => {
-    const {action, token, label} = event.relatedTarget.dataset;
-    const form = modal.querySelector('form');
-    form.action = action;
-    form.elements._token.value = token;
-    modal.querySelector('.modal-title span').textContent = label;
-});
+const section = document.querySelector('[data-stats-url]');
+if (section) {
+    const refresh = setupStatistics(section);
+    const modal = document.querySelector('#delete-record');
+    if (modal) setupDelete(modal, refresh);
+}

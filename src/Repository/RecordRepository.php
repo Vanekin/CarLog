@@ -98,6 +98,21 @@ class RecordRepository extends ServiceEntityRepository
         );
     }
 
+    /** @return array<string, string> Суммы по ключу YYYY-MM */
+    public function monthlyExpenses(Car $car, DateTimeImmutable $start, DateTimeImmutable $end): array
+    {
+        return $this->getEntityManager()->getConnection()->fetchAllKeyValue(
+            <<<'SQL'
+                SELECT to_char(r.date, 'YYYY-MM'), SUM(r.amount)
+                FROM record r JOIN category k ON k.id = r.category_id
+                WHERE r.car_id = :car AND k.slug <> 'mileage'
+                  AND r.date >= :start AND r.date < :end
+                GROUP BY 1
+                SQL,
+            ['car' => $car->getId(), 'start' => $start->format('Y-m-d'), 'end' => $end->format('Y-m-d')],
+        );
+    }
+
     /** @return array<int, int> Пробег последнего подходящего ТО по ID машины */
     public function garageMaintenance(User $owner): array
     {

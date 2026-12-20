@@ -105,4 +105,32 @@ final class StatisticsServiceTest extends TestCase
         $stats = $this->calculate(['fine' => ['expenses' => '0.01'], 'other' => ['expenses' => '1.99']]);
         self::assertSame('0.50', $stats['categories']['fine']['percentage']);
     }
+
+    public function testCalendarMonthsAcrossLeapYear(): void
+    {
+        $records = $this->createMock(RecordRepository::class);
+        $cars = new CarService(
+            $this->createStub(CarRepository::class),
+            $records,
+            $this->createStub(CategoryRepository::class),
+            $this->createStub(EntityManagerInterface::class),
+        );
+        $service = new StatisticsService($records, $cars, new FuelConsumptionCalculator(), new MaintenancePredictor());
+        $owner = new User('owner@example.test', 'Тест', bin2hex(random_bytes(32)));
+        $date = new DateTimeImmutable('2024-03-31 23:59:59');
+        $car = new Car($owner, 'А', 'Б', 2020, 'Газ', $date, 0, 0, 10000);
+        $records->expects(self::once())->method('monthlyExpenses')
+            ->with($car, new DateTimeImmutable('2023-04-01'), new DateTimeImmutable('2024-04-01'))
+            ->willReturn(['2024-03' => '0.01', '2023-04' => '12.30', '2024-02' => '99999999999999999.99']);
+        $months = $service->monthlyExpenses($car, $date);
+        self::assertSame([
+            '2023-04', '2023-05', '2023-06', '2023-07', '2023-08', '2023-09',
+            '2023-10', '2023-11', '2023-12', '2024-01', '2024-02', '2024-03',
+        ], array_column($months, 'month'));
+        self::assertSame(['month' => '2023-04', 'label' => 'Апр. 2023', 'amount' => '12.30'], $months[0]);
+        self::assertSame(
+            array_merge(['12.30'], array_fill(0, 9, '0.00'), ['99999999999999999.99', '0.01']),
+            array_column($months, 'amount'),
+        );
+    }
 }

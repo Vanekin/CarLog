@@ -1,11 +1,14 @@
 {% import '_format.html.twig' as fmt %}
 
-<section id="history">
+<section id="history" data-url="{{ path('app_car_show', {id: car.id}) }}">
+    <div class="position-fixed bottom-0 end-0 m-3 z-3 pe-none" role="status">
+        <div class="alert alert-success shadow mb-0" data-delete-success hidden>Запись успешно удалена.</div>
+    </div>
     <div class="d-flex align-items-center justify-content-between mb-3">
         <h2 class="h4 mb-0">История эксплуатации</h2>
         {% if history %}
             <div class="d-flex gap-4 text-body-secondary">
-                <span>Найдено записей: {{ history.total }}</span>
+                <span data-count>Найдено записей: {{ history.total }}</span>
                 <span id="filtered-expenses">Сумма расходов по фильтру: {{ fmt.decimal(history.expenses) }} ₽</span>
             </div>
         {% endif %}
@@ -32,7 +35,8 @@
                 </thead>
                 <tbody>
                     {% for item in history.items %}
-                        <tr>
+                        {% set token = csrf_token('delete_record_' ~ item.id ~ '_' ~ item.mileage) %}
+                        <tr data-record="{{ item.id }}">
                             <td>{{ item.date|date('d.m.Y') }}</td>
                             <td>{{ item.category.name }}</td>
                             <td class="text-nowrap">{{ item.mileage|number_format(0, ',', ' ') }} км</td>
@@ -45,8 +49,18 @@
                                     <button type="button" class="btn btn-sm btn-outline-danger"
                                             data-bs-toggle="modal" data-bs-target="#delete-record"
                                             data-action="{{ path('app_record_delete', {id: item.id}) }}"
-                                            data-token="{{ csrf_token('delete_record_' ~ item.id ~ '_' ~ item.mileage) }}"
+                                            data-api-url="{{ path('api_record_delete', {id: item.id}) }}"
+                                            data-token="{{ token }}"
                                             data-label="«{{ item.category.name }}» от {{ item.date|date('d.m.Y') }} ({{ item.mileage|number_format(0, ',', ' ') }} км)">Удалить</button>
+                                    <noscript>
+                                        <details>
+                                            <summary>Удалить</summary>
+                                            <form method="post" action="{{ path('app_record_delete', {id: item.id}) }}">
+                                                <input type="hidden" name="_token" value="{{ token }}">
+                                                <button class="btn btn-danger btn-sm">Подтвердить удаление</button>
+                                            </form>
+                                        </details>
+                                    </noscript>
                                 </div>
                             </td>
                         </tr>
@@ -55,18 +69,20 @@
             </table>
         </div>
         {% include 'record/_delete.html.twig' %}
-        {% if history.pages > 1 %}
-            {% set params = {id: car.id, category: filters.category.vars.value, from: filters.from.vars.value, to: filters.to.vars.value, _fragment: 'history'} %}
-            <nav class="mt-3 d-flex justify-content-center align-items-center gap-3" aria-label="Страницы истории">
-                {% if history.page > 1 %}
-                    <a href="{{ path('app_car_show', params|merge({page: history.page - 1})) }}">Назад</a>
-                {% endif %}
-                Страница {{ history.page }} из {{ history.pages }}
-                {% if history.page < history.pages %}
-                    <a href="{{ path('app_car_show', params|merge({page: history.page + 1})) }}">Далее</a>
-                {% endif %}
-            </nav>
-        {% endif %}
+        <div data-pagination>
+            {% if history.pages > 1 %}
+                {% set params = {id: car.id, category: filters.category.vars.value, from: filters.from.vars.value, to: filters.to.vars.value, _fragment: 'history'} %}
+                <nav class="mt-3 d-flex justify-content-center align-items-center gap-3" aria-label="Страницы истории">
+                    {% if history.page > 1 %}
+                        <a href="{{ path('app_car_show', params|merge({page: history.page - 1})) }}">Назад</a>
+                    {% endif %}
+                    Страница {{ history.page }} из {{ history.pages }}
+                    {% if history.page < history.pages %}
+                        <a href="{{ path('app_car_show', params|merge({page: history.page + 1})) }}">Далее</a>
+                    {% endif %}
+                </nav>
+            {% endif %}
+        </div>
     {% elseif history %}
         <div class="card bg-body-tertiary p-4 text-center d-block">
             {% if filters.category.vars.value or filters.from.vars.value or filters.to.vars.value %}

@@ -17,6 +17,7 @@ use Doctrine\DBAL\Exception\UniqueConstraintViolationException;
 use Doctrine\ORM\EntityManagerInterface;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
+use Psr\Log\NullLogger;
 
 final class CarServiceTest extends TestCase
 {
@@ -30,7 +31,7 @@ final class CarServiceTest extends TestCase
         $categories = $this->createStub(CategoryRepository::class);
         $categories->method('mileage')->willReturn(new Category('Обновление пробега', 'mileage', false));
 
-        return new CarService($cars, $records, $categories, $this->em);
+        return new CarService($cars, $records, $categories, $this->em, new NullLogger());
     }
 
     protected function setUp(): void

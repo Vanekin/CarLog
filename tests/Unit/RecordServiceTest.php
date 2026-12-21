@@ -14,6 +14,7 @@ use DateTimeImmutable;
 use Doctrine\ORM\EntityManagerInterface;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
+use Psr\Log\NullLogger;
 
 final class RecordServiceTest extends TestCase
 {
@@ -41,7 +42,7 @@ final class RecordServiceTest extends TestCase
         $records->method('refreshForEdit')->willReturn(true);
         $records->method('maximumAtMost')->willReturn($maximum);
 
-        return new RecordService($records, $em);
+        return new RecordService($records, $em, new NullLogger());
     }
 
     /** @return iterable<array{?int, ?int, ?int, int}> */

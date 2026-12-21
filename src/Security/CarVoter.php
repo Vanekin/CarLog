@@ -6,6 +6,7 @@ namespace App\Security;
 
 use App\Entity\Car;
 use App\Entity\User;
+use Psr\Log\LoggerInterface;
 use Symfony\Component\Security\Core\Authentication\Token\TokenInterface;
 use Symfony\Component\Security\Core\Authorization\Voter\Voter;
 
@@ -13,6 +14,10 @@ use Symfony\Component\Security\Core\Authorization\Voter\Voter;
 final class CarVoter extends Voter
 {
     public const ACCESS = 'CAR_ACCESS';
+
+    public function __construct(private readonly LoggerInterface $logger)
+    {
+    }
 
     protected function supports(string $attribute, mixed $subject): bool
     {
@@ -23,9 +28,18 @@ final class CarVoter extends Voter
     {
         $user = $token->getUser();
 
-        return $user instanceof User
-            && !$user->isBlocked()
-            && $user->getId() !== null
-            && $user->getId() === $subject->getOwner()->getId();
+        if (!$user instanceof User || $user->isBlocked() || $user->getId() === null) {
+            return false;
+        }
+        if ($user->getId() !== $subject->getOwner()->getId()) {
+            $this->logger->warning('Отказ в доступе к чужому автомобилю', [
+                'userId' => $user->getId(),
+                'carId' => $subject->getId(),
+            ]);
+
+            return false;
+        }
+
+        return true;
     }
 }

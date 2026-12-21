@@ -1,13 +1,28 @@
+parameters:
+    env(ROOT_PASSWORD_HASH): ''
+    root_hash: '%env(ROOT_PASSWORD_HASH)%'
+
 security:
     password_hashers:
         App\Entity\User: auto
+        Symfony\Component\Security\Core\User\InMemoryUser: auto
 
     providers:
+        administrators:
+            memory:
+                users:
+                    root: { password: '%root_hash%', roles: [ROLE_ADMIN] }
         app_users:
             entity:
                 class: App\Entity\User
 
     firewalls:
+        admin:
+            pattern: '^/admin(?:/|$)'
+            stateless: true
+            provider: administrators
+            http_basic:
+                realm: 'CarLog'
         main:
             lazy: true
             provider: app_users
@@ -27,9 +42,13 @@ security:
                 invalidate_session: true
 
     access_control:
+        - { path: '^/admin(?:/|$)', roles: ROLE_ADMIN, requires_channel: https }
         - { path: '^/(?:cars|records|api)(?:/|$)', roles: ROLE_USER }
 
 when@test:
+    parameters:
+        env(TEST_ROOT_HASH): ''
+        root_hash: '%env(TEST_ROOT_HASH)%'
     security:
         password_hashers:
             App\Entity\User:

@@ -8,13 +8,14 @@ use App\Entity\Car;
 use App\Entity\User;
 use App\Security\CarVoter;
 use PHPUnit\Framework\TestCase;
+use Psr\Log\NullLogger;
 use Symfony\Component\Security\Core\Authentication\Token\TokenInterface;
 
 final class CarVoterTest extends TestCase
 {
     public function testOnlyAuthenticatedOwnerCanAccessCar(): void
     {
-        $voter = new CarVoter();
+        $voter = new CarVoter(new NullLogger());
         $car = $this->createStub(Car::class);
         $owner = $this->createStub(User::class);
         $owner->method('getId')->willReturn(1);

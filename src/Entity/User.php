@@ -72,6 +72,20 @@ class User implements UserInterface, PasswordAuthenticatedUserInterface, Equatab
             && $this->roles === $user->getRoles();
     }
 
+    public function updateAccount(
+        string $name,
+        string $email,
+        ?string $passwordHash,
+        bool $verified,
+        bool $blocked,
+    ): void {
+        $this->name = $name;
+        $this->email = $email;
+        $this->password = $passwordHash ?? $this->password;
+        $this->isVerified = $verified;
+        $this->isBlocked = $blocked;
+    }
+
     public function getId(): ?int
     {
         return $this->id;

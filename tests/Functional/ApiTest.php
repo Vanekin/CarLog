@@ -10,6 +10,10 @@ use App\Service\UserRegistrationService;
 use DateTimeImmutable;
 use Doctrine\DBAL\Connection;
 use Doctrine\ORM\EntityManagerInterface;
+use Monolog\Handler\TestHandler;
+use Monolog\Level;
+use Monolog\Logger;
+use Psr\Log\LoggerInterface;
 use Symfony\Bridge\Doctrine\Middleware\Debug\DebugDataHolder;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
@@ -378,8 +382,17 @@ final class ApiTest extends WebTestCase
         $csrf = new CsrfTokenManager(storage: new SessionTokenStorage($stack));
         $token = $csrf->getToken("delete_record_{$id}_120000")->getValue();
         $stack->getSession()->save();
+        $file = self::getContainer()->getParameter('kernel.logs_dir') . '/test.log';
+        clearstatcache();
+        $start = filesize($file);
+        self::assertIsInt($start);
         $this->api('GET', "/api$this->url/stats", 403);
         $this->api('DELETE', "/api/records/$id", 403, $token);
+        $log = file_get_contents($file, offset: $start);
+        self::assertIsString($log);
+        self::assertSame(2, substr_count($log, 'app.WARNING: Отказ в доступе к чужому автомобилю'));
+        self::assertFalse(str_contains($log, $token));
+        self::assertFalse(str_contains($log, 'Запись удалена'));
     }
 
     public function testBlockedSession(): void
@@ -413,12 +426,22 @@ final class ApiTest extends WebTestCase
 
     public function testInternalErrorIsSanitized(): void
     {
+        $logger = self::getContainer()->get(LoggerInterface::class);
+        self::assertInstanceOf(Logger::class, $logger);
+        $log = new TestHandler();
+        $logger->pushHandler($log);
         $this->client->loginUser($this->owner);
         self::getContainer()->get('event_dispatcher')->addListener('kernel.controller', static function (): void {
             throw new \RuntimeException('Internal details');
         });
         $result = $this->api('GET', "/api$this->url/stats", 500);
         self::assertSame('Внутренняя ошибка сервера.', $result['error']['message']);
+        self::assertCount(1, $log->getRecords());
+        $error = $log->getRecords()[0];
+        self::assertSame(Level::Error, $error->level);
+        self::assertSame('api_car_stats', $error->context['route']);
+        self::assertSame(\RuntimeException::class, $error->context['type']);
+        self::assertFalse(str_contains(serialize($error), 'Internal details'));
     }
 
     public function testQueryCounts(): void

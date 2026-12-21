@@ -14,6 +14,7 @@ use DateTimeImmutable;
 use Doctrine\DBAL\Exception\UniqueConstraintViolationException;
 use Doctrine\DBAL\LockMode;
 use Doctrine\ORM\EntityManagerInterface;
+use Psr\Log\LoggerInterface;
 
 final readonly class CarService
 {
@@ -25,6 +26,7 @@ final readonly class CarService
         private RecordRepository $records,
         private CategoryRepository $categories,
         private EntityManagerInterface $em,
+        private LoggerInterface $logger,
     ) {
     }
 
@@ -46,7 +48,7 @@ final readonly class CarService
             return false;
         }
 
-        return $this->em->wrapInTransaction(function () use ($car, $mileage): bool {
+        $changed = $this->em->wrapInTransaction(function () use ($car, $mileage): bool {
             if (!$this->cars->increaseMileage($car, $mileage)) {
                 return false;
             }
@@ -55,6 +57,29 @@ final readonly class CarService
 
             return true;
         });
+        if ($changed) {
+            // До атомарного UPDATE показание в памяти могло устареть.
+            $this->logger->info('Пробег автомобиля изменён', $this->context($car) + ['newMileage' => $mileage]);
+        }
+
+        return $changed;
+    }
+
+    /** @return array{userId: ?int, carId: ?int} */
+    private function context(Car $car): array
+    {
+        return ['userId' => $car->getOwner()->getId(), 'carId' => $car->getId()];
+    }
+
+    /** @return list<int|string|null> */
+    private function details(Car $car): array
+    {
+        // Строго сравниваем и текстовые значения вроде моделей «01» и «1».
+        return [
+            $car->getBrand(), $car->getModel(), $car->getYear(), $car->getFuelType(), $car->getVin(),
+            $car->getOwnershipStartDate()->format('Y-m-d'), $car->getInitialMileage(),
+            $car->getCurrentMileage(), $car->getServiceIntervalKm(),
+        ];
     }
 
     private function logMileage(Car $car, ?string $description): void
@@ -107,8 +132,10 @@ final readonly class CarService
             return $errors;
         }
 
+        $creating = $car === null;
+        $previous = $car?->getCurrentMileage();
         try {
-            return $this->em->wrapInTransaction(function () use ($owner, $data, $car): array {
+            $saved = $this->em->wrapInTransaction(function () use ($owner, $data, $car, $previous): Car|false|null {
                 if ($car === null) {
                     $car = new Car($owner, ...$data);
                     $this->em->persist($car);
@@ -116,28 +143,49 @@ final readonly class CarService
                         $this->logMileage($car, 'При добавлении автомобиля');
                     }
                 } else {
-                    $previous = $car->getCurrentMileage();
                     $this->em->refresh($car, LockMode::PESSIMISTIC_WRITE);
                     if ($car->getCurrentMileage() !== $previous) {
-                        return ['currentMileage' => 'Пробег уже изменился. Откройте форму заново.'];
+                        return false;
                     }
 
+                    $before = $this->details($car);
                     $car->updateDetails(...$data);
+                    if ($before === $this->details($car)) {
+                        return null;
+                    }
                     if ($previous !== $car->getCurrentMileage()) {
                         $this->logMileage($car, 'Корректировка пробега');
                     }
                 }
 
-                return [];
+                return $car;
             });
         } catch (UniqueConstraintViolationException) {
             // Параллельное сохранение могло занять VIN после проверки.
             return ['vin' => self::DUPLICATE_VIN];
         }
+
+        if ($saved === false) {
+            return ['currentMileage' => 'Пробег уже изменился. Откройте форму заново.'];
+        }
+        if ($saved !== null) {
+            $context = $this->context($saved);
+            $this->logger->info($creating ? 'Автомобиль создан' : 'Автомобиль изменён', $context);
+            if (!$creating && $previous !== $saved->getCurrentMileage()) {
+                $this->logger->info('Пробег автомобиля изменён', $context + [
+                    'oldMileage' => $previous,
+                    'newMileage' => $saved->getCurrentMileage(),
+                ]);
+            }
+        }
+
+        return [];
     }
 
     public function delete(Car $car): void
     {
+        $context = $this->context($car);
         $this->cars->remove($car);
+        $this->logger->info('Автомобиль удалён', $context);
     }
 }

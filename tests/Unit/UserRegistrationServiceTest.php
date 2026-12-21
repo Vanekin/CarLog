@@ -8,6 +8,7 @@ use App\Entity\User;
 use App\Repository\UserRepository;
 use App\Service\UserRegistrationService;
 use PHPUnit\Framework\TestCase;
+use Psr\Log\NullLogger;
 use Symfony\Component\PasswordHasher\Hasher\PasswordHasherFactory;
 use Symfony\Component\PasswordHasher\Hasher\PasswordHasherFactoryInterface;
 
@@ -21,7 +22,8 @@ final class UserRegistrationServiceTest extends TestCase
         $hashers = new PasswordHasherFactory([User::class => ['algorithm' => 'auto', 'cost' => 4]]);
         $password = bin2hex(random_bytes(16));
 
-        $user = (new UserRegistrationService($users, $hashers))->register(' Тест ', ' TEST@Example.test ', $password);
+        $service = new UserRegistrationService($users, $hashers, new NullLogger());
+        $user = $service->register(' Тест ', ' TEST@Example.test ', $password);
 
         self::assertNotNull($user);
         self::assertSame('Тест', $user->getName());
@@ -42,7 +44,7 @@ final class UserRegistrationServiceTest extends TestCase
         $hashers = $this->createMock(PasswordHasherFactoryInterface::class);
         $hashers->expects(self::never())->method('getPasswordHasher');
 
-        $service = new UserRegistrationService($users, $hashers);
+        $service = new UserRegistrationService($users, $hashers, new NullLogger());
         self::assertNull($service->register('Тест', $existing->getEmail(), bin2hex(random_bytes(16))));
     }
 }

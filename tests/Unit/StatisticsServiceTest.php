@@ -16,6 +16,7 @@ use App\Service\StatisticsService;
 use DateTimeImmutable;
 use Doctrine\ORM\EntityManagerInterface;
 use PHPUnit\Framework\TestCase;
+use Psr\Log\NullLogger;
 
 final class StatisticsServiceTest extends TestCase
 {
@@ -31,6 +32,7 @@ final class StatisticsServiceTest extends TestCase
             $records,
             $this->createStub(CategoryRepository::class),
             $this->createStub(EntityManagerInterface::class),
+            new NullLogger(),
         );
         $service = new StatisticsService($records, $cars, new FuelConsumptionCalculator(), new MaintenancePredictor());
         $owner = new User('owner@example.test', 'Тест', bin2hex(random_bytes(32)));
@@ -114,6 +116,7 @@ final class StatisticsServiceTest extends TestCase
             $records,
             $this->createStub(CategoryRepository::class),
             $this->createStub(EntityManagerInterface::class),
+            new NullLogger(),
         );
         $service = new StatisticsService($records, $cars, new FuelConsumptionCalculator(), new MaintenancePredictor());
         $owner = new User('owner@example.test', 'Тест', bin2hex(random_bytes(32)));

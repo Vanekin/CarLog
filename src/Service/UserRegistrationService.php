@@ -7,6 +7,7 @@ namespace App\Service;
 use App\Entity\User;
 use App\Repository\UserRepository;
 use Doctrine\DBAL\Exception\UniqueConstraintViolationException;
+use Psr\Log\LoggerInterface;
 use SensitiveParameter;
 use Symfony\Component\PasswordHasher\Hasher\PasswordHasherFactoryInterface;
 
@@ -15,6 +16,7 @@ final readonly class UserRegistrationService
     public function __construct(
         private UserRepository $users,
         private PasswordHasherFactoryInterface $hashers,
+        private LoggerInterface $logger,
     ) {
     }
 
@@ -34,6 +36,8 @@ final readonly class UserRegistrationService
             // Другой запрос мог зарегистрировать тот же email после проверки.
             return null;
         }
+
+        $this->logger->info('Пользователь зарегистрирован', ['userId' => $user->getId()]);
 
         return $user;
     }

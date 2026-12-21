@@ -1,0 +1,23 @@
+monolog:
+    handlers:
+        application:
+            type: stream
+            path: '%kernel.logs_dir%/%kernel.environment%.log'
+            level: info
+            channels: [app]
+        framework:
+            type: stream
+            path: '%kernel.logs_dir%/%kernel.environment%.log'
+            level: warning
+            # Включая ошибки Security и Doctrine. FrameworkLogProcessor очищает контекст.
+            channels: ['!app']
+
+when@prod:
+    monolog:
+        handlers:
+            application:
+                type: rotating_file
+                max_files: 14
+            framework:
+                type: rotating_file
+                max_files: 14

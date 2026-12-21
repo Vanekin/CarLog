@@ -1,0 +1,20 @@
+{% extends 'base.html.twig' %}
+
+{% block title %}Редактирование пользователя · Бортжурнал{% endblock %}
+
+{% block body %}
+    <div class="row justify-content-center">
+        <div class="col-lg-7">
+            <h1 class="h2 mb-4">Редактирование пользователя</h1>
+            <div class="card card-body p-4">
+                {{ form_start(form, {attr: {novalidate: 'novalidate'}}) }}
+                    {{ form_widget(form) }}
+                    <div class="d-flex gap-2 mt-4">
+                        <button class="btn btn-primary" type="submit">Сохранить</button>
+                        <a class="btn btn-outline-secondary" href="{{ path('admin_user_index') }}">Отмена</a>
+                    </div>
+                {{ form_end(form) }}
+            </div>
+        </div>
+    </div>
+{% endblock %}

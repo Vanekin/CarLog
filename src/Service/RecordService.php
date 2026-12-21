@@ -11,12 +11,14 @@ use App\Repository\RecordRepository;
 use DateTimeImmutable;
 use Doctrine\DBAL\LockMode;
 use Doctrine\ORM\EntityManagerInterface;
+use Psr\Log\LoggerInterface;
 
 final readonly class RecordService
 {
     public function __construct(
         private RecordRepository $records,
         private EntityManagerInterface $em,
+        private LoggerInterface $logger,
     ) {
     }
 
@@ -52,19 +54,27 @@ final readonly class RecordService
         $data['amount'] = $amount;
         $data['liters'] = $liters;
 
-        return $this->em->wrapInTransaction(function () use ($car, $record, $data, $prefilled): array {
+        $creating = $record === null;
+        $errors = $this->em->wrapInTransaction(function () use ($car, &$record, $data, $prefilled): array {
             $this->em->refresh($car, LockMode::PESSIMISTIC_WRITE);
             $previous = $record?->getMileage();
             if ($record === null) {
                 if ($data['mileage'] === $prefilled && $prefilled > $car->getCurrentMileage()) {
                     return ['mileage' => 'Пробег автомобиля уменьшился. Проверьте показание или откройте форму заново.'];
                 }
-                $this->em->persist(new Record($car, ...$data));
+                $record = new Record($car, ...$data);
+                $this->em->persist($record);
             } else {
                 if ($record->getCar() !== $car || !$this->unchanged($record)) {
                     return ['mileage' => 'Запись уже изменилась. Откройте бортжурнал заново.'];
                 }
+                $before = $this->details($record);
                 $record->update(...$data);
+                if ($before === $this->details($record)) {
+                    $record = null;
+
+                    return [];
+                }
             }
 
             $new = $data['mileage'];
@@ -76,11 +86,27 @@ final readonly class RecordService
 
             return [];
         });
+        if ($errors === [] && $record !== null) {
+            $this->logger->info($creating ? 'Запись создана' : 'Запись изменена', $this->context($record) + [
+                'category' => $category->getSlug(),
+            ]);
+        }
+
+        return $errors;
+    }
+
+    /** @return array{userId: ?int, carId: ?int, recordId: ?int} */
+    private function context(Record $record): array
+    {
+        $car = $record->getCar();
+
+        return ['userId' => $car->getOwner()->getId(), 'carId' => $car->getId(), 'recordId' => $record->getId()];
     }
 
     public function delete(Record $record): bool
     {
-        return $this->em->wrapInTransaction(function () use ($record): bool {
+        $context = $this->context($record);
+        $deleted = $this->em->wrapInTransaction(function () use ($record): bool {
             $car = $record->getCar();
             $this->em->refresh($car, LockMode::PESSIMISTIC_WRITE);
             if (!$this->unchanged($record)) {
@@ -93,6 +119,21 @@ final readonly class RecordService
 
             return true;
         });
+        if ($deleted) {
+            $this->logger->info('Запись удалена', $context);
+        }
+
+        return $deleted;
+    }
+
+    /** @return list<Category|int|string|null> */
+    private function details(Record $record): array
+    {
+        // Категории одной транзакции загружены тем же EntityManager.
+        return [
+            $record->getCategory(), $record->getDate()->format('Y-m-d'), $record->getMileage(),
+            $record->getAmount(), $record->getLiters(), $record->getDescription(),
+        ];
     }
 
     private function unchanged(Record $record): bool

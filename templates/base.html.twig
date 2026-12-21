@@ -15,7 +15,10 @@
                 Бортжурнал
             </a>
             <div class="d-flex align-items-center gap-3 ms-auto">
-                {% if app.user %}
+                {% if is_granted('ROLE_ADMIN') %}
+                    <a class="link-light text-decoration-none" href="{{ path('admin_user_index') }}">Пользователи</a>
+                    <span class="badge text-bg-secondary">Root</span>
+                {% elseif app.user %}
                     <a class="link-light text-decoration-none" href="{{ path('app_car_index') }}">Мой гараж</a>
                     <span class="account-name text-truncate">{{ app.user.name }}</span>
                     <form method="post" action="{{ path('app_logout') }}">

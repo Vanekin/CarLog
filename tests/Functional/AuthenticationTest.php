@@ -5,12 +5,15 @@ declare(strict_types=1);
 namespace App\Tests\Functional;
 
 use App\Entity\User;
+use App\Message\SendVerificationEmail;
 use App\Repository\UserRepository;
 use App\Service\UserRegistrationService;
 use Doctrine\DBAL\Connection;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
+use Symfony\Component\Messenger\Event\SendMessageToTransportsEvent;
+use Symfony\Component\Messenger\Transport\Serialization\PhpSerializer;
 use Symfony\Component\PasswordHasher\Hasher\PasswordHasherFactoryInterface;
 use Symfony\Component\PasswordHasher\Hasher\UserPasswordHasherInterface;
 
@@ -65,15 +68,24 @@ final class AuthenticationTest extends WebTestCase
 
     public function testRegistrationAndLogin(): void
     {
+        $before = $this->queueSize();
         $this->password = substr($this->password, 0, 8);
         $this->register(['email' => ' ' . strtoupper($this->email) . ' ', 'name' => '<b>Тест</b>']);
         self::assertResponseRedirects('/login', 303);
+        self::assertEmailCount(0);
+        self::assertSame($before + 1, $this->queueSize());
+        $body = $this->db->fetchOne("SELECT body FROM messenger_messages WHERE queue_name = 'async' AND id = lastval()");
+        self::assertIsString($body);
+        self::assertFalse(str_contains($body, $this->email));
+        $message = (new PhpSerializer())->decode(['body' => $body])->getMessage();
+        self::assertInstanceOf(SendVerificationEmail::class, $message);
         $this->client->followRedirect();
         self::assertSelectorTextContains('.alert-success', 'Регистрация прошла успешно');
         self::assertSelectorNotExists('form[action="/logout"]');
 
         $user = self::getContainer()->get(UserRepository::class)->findOneBy(['email' => $this->email]);
         self::assertInstanceOf(User::class, $user);
+        self::assertSame($user->getId(), $message->userId);
         self::assertSame(['ROLE_USER'], $user->getRoles());
         self::assertFalse($user->isBlocked());
         self::assertFalse($user->isVerified());
@@ -84,6 +96,7 @@ final class AuthenticationTest extends WebTestCase
         $this->login(['email' => ' ' . strtoupper($this->email) . ' ']);
         $this->followPage('app_car_index');
         self::assertSelectorTextContains('.account-name', '<b>Тест</b>');
+        self::assertSelectorTextContains('.alert-warning', 'Электронная почта не подтверждена');
         self::assertSelectorNotExists('.account-name b');
         self::assertSelectorNotExists('.alert-success');
         foreach (['/login', '/register'] as $path) {
@@ -119,6 +132,7 @@ final class AuthenticationTest extends WebTestCase
             $this->createAccount();
         }
 
+        $before = $this->queueSize();
         $short = substr($this->password, 0, 7);
         $this->register(match ($case) {
             'name' => ['name' => '   '],
@@ -140,6 +154,7 @@ final class AuthenticationTest extends WebTestCase
         self::assertSelectorTextContains('main', $message);
         self::assertSelectorNotExists('input[type="password"][value]');
         self::assertFalse(str_contains((string) $this->client->getResponse()->getContent(), $this->password));
+        self::assertSame($before, $this->queueSize());
         self::assertSame($duplicate ? 1 : 0, $this->countAccounts());
     }
 
@@ -318,6 +333,29 @@ final class AuthenticationTest extends WebTestCase
         $this->login();
         $this->followPage('app_car_index');
         self::assertSelectorNotExists('article');
+    }
+
+    private function queueSize(): int
+    {
+        return (int) $this->db->fetchOne('SELECT count(*) FROM messenger_messages');
+    }
+
+    public function testQueueFailureKeepsAccount(): void
+    {
+        $before = $this->queueSize();
+        self::getContainer()->get('event_dispatcher')->addListener(
+            SendMessageToTransportsEvent::class,
+            static fn () => throw new \RuntimeException('Транспорт недоступен'),
+        );
+        $this->register([]);
+        self::assertResponseRedirects('/login', 303);
+        self::assertEmailCount(0);
+        self::assertSame($before, $this->queueSize());
+        $this->client->followRedirect();
+        self::assertSelectorTextContains('.alert-warning', 'Аккаунт создан');
+        self::assertSelectorNotExists('.alert-success');
+        $this->login();
+        $this->followPage('app_car_index');
     }
 
     private function createAccount(): void

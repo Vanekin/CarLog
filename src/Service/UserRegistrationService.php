@@ -17,6 +17,7 @@ final readonly class UserRegistrationService
         private UserRepository $users,
         private PasswordHasherFactoryInterface $hashers,
         private LoggerInterface $logger,
+        private VerificationEmailQueue $queue,
     ) {
     }
 
@@ -38,6 +39,7 @@ final readonly class UserRegistrationService
         }
 
         $this->logger->info('Пользователь зарегистрирован', ['userId' => $user->getId()]);
+        $this->queue->enqueue($user, 'registration');
 
         return $user;
     }

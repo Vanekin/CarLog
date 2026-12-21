@@ -6,6 +6,8 @@ namespace App\Repository;
 
 use App\Entity\User;
 use Doctrine\Bundle\DoctrineBundle\Repository\ServiceEntityRepository;
+use Doctrine\DBAL\LockMode;
+use Doctrine\ORM\Query;
 use Doctrine\Persistence\ManagerRegistry;
 use Symfony\Bridge\Doctrine\Security\User\UserLoaderInterface;
 
@@ -36,6 +38,21 @@ class UserRepository extends ServiceEntityRepository implements UserLoaderInterf
             ->setMaxResults($size + 1)
             ->getQuery()
             ->getArrayResult();
+    }
+
+    public function forVerification(int $id, bool $lock = false): ?User
+    {
+        // В сессии или долгоживущем worker уже может быть старая версия объекта.
+        $query = $this->createQueryBuilder('u')
+            ->where('u.id = :id')
+            ->setParameter('id', $id)
+            ->getQuery()
+            ->setHint(Query::HINT_REFRESH, true);
+        if ($lock) {
+            $query->setLockMode(LockMode::PESSIMISTIC_WRITE);
+        }
+
+        return $query->getOneOrNullResult();
     }
 
     public function save(User $user): void

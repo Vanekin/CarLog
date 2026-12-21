@@ -6,6 +6,7 @@ namespace App\Controller\Web;
 
 use App\Form\RegistrationType;
 use App\Service\UserRegistrationService;
+use App\Service\VerificationQueueException;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\Form\FormError;
 use Symfony\Component\HttpFoundation\Request;
@@ -33,9 +34,17 @@ final class SecurityController extends AbstractController
 
         if ($form->isSubmitted() && $form->isValid()) {
             $data = $form->getData();
-            $user = $this->registration->register($data['name'], $data['email'], $data['password']);
+            try {
+                $user = $this->registration->register($data['name'], $data['email'], $data['password']);
+            } catch (VerificationQueueException $error) {
+                $this->addFlash('warning', 'Аккаунт создан. ' . $error->getMessage()
+                    . ' Вы можете войти и обратиться к администратору за новым письмом.');
+
+                return $this->redirectToRoute('app_login', status: Response::HTTP_SEE_OTHER);
+            }
             if ($user !== null) {
-                $this->addFlash('success', 'Регистрация прошла успешно. Войдите в свой аккаунт.');
+                $this->addFlash('success', 'Регистрация прошла успешно. Письмо подтверждения поставлено в очередь.'
+                    . ' Вы уже можете войти в аккаунт.');
 
                 return $this->redirectToRoute('app_login', status: Response::HTTP_SEE_OTHER);
             }

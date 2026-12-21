@@ -11,6 +11,13 @@
         <a class="btn btn-primary" href="{{ path('app_car_new') }}">Добавить автомобиль</a>
     </header>
 
+    {% if not app.user.verified %}
+        <div class="alert alert-warning" role="alert">
+            <strong>Электронная почта не подтверждена.</strong>
+            Подтвердите адрес электронной почты, чтобы получать уведомления о предстоящих событиях.
+        </div>
+    {% endif %}
+
     {% if items is empty %}
         <section class="card bg-body-tertiary p-5 text-center">
             <img class="mx-auto mb-4" src="{{ asset('images/car.svg') }}" width="240" height="115" alt="">

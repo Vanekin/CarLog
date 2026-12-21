@@ -7,6 +7,7 @@ namespace App\Controller\Admin;
 use App\Form\AdminUserType;
 use App\Repository\UserRepository;
 use App\Service\UserAdminService;
+use App\Service\VerificationQueueException;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\Form\FormError;
 use Symfony\Component\HttpFoundation\Request;
@@ -60,14 +61,21 @@ final class UserController extends AbstractController
 
         if ($form->isSubmitted() && $form->isValid()) {
             $data = $form->getData();
-            $errors = $this->admin->update(
-                $user,
-                $data['name'],
-                $data['email'],
-                $data['password'] ?? null,
-                $data['verified'],
-                $data['blocked'],
-            );
+            try {
+                $errors = $this->admin->update(
+                    $user,
+                    $data['name'],
+                    $data['email'],
+                    $data['password'] ?? null,
+                    $data['verified'],
+                    $data['blocked'],
+                );
+            } catch (VerificationQueueException $error) {
+                $this->addFlash('warning', 'Изменения сохранены. ' . $error->getMessage()
+                    . ' Повторите отправку в форме редактирования.');
+
+                return $this->redirectToRoute('admin_user_index', status: Response::HTTP_SEE_OTHER);
+            }
             if ($errors === []) {
                 $this->addFlash('success', 'Пользователь успешно обновлён');
 
@@ -79,6 +87,32 @@ final class UserController extends AbstractController
             }
         }
 
-        return $this->render('admin/user/edit.html.twig', ['form' => $form]);
+        return $this->render('admin/user/edit.html.twig', ['form' => $form, 'account' => $user]);
+    }
+
+    #[Route('/{id}/send-verification', name: 'send_verification', requirements: ['id' => '\d{1,10}'], methods: ['POST'])]
+    public function sendVerification(int $id, Request $request): Response
+    {
+        $user = $id <= 2_147_483_647 ? $this->users->forVerification($id) : null;
+        if ($user === null) {
+            throw $this->createNotFoundException('Пользователь не найден.');
+        }
+
+        $token = $request->request->all()['_token'] ?? null;
+        if (!is_string($token) || !$this->isCsrfTokenValid('send_verification_' . $id, $token)) {
+            throw $this->createAccessDeniedException('Обновите страницу и повторите отправку.');
+        }
+
+        try {
+            if ($this->admin->resendVerification($user)) {
+                $this->addFlash('success', 'Письмо подтверждения поставлено в очередь на отправку.');
+            } else {
+                $this->addFlash('info', 'Электронная почта уже подтверждена.');
+            }
+        } catch (VerificationQueueException $error) {
+            $this->addFlash('warning', $error->getMessage() . ' Попробуйте позже.');
+        }
+
+        return $this->redirectToRoute('admin_user_edit', ['id' => $id], Response::HTTP_SEE_OTHER);
     }
 }

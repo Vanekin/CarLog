@@ -37,12 +37,16 @@ final class BusinessLogTest extends KernelTestCase
         $container->get('monolog.logger.security')->critical($marker, $context);
         $container->get('monolog.logger.doctrine')->error($marker, $context);
         $container->get('monolog.logger.request')->warning($marker, ['exception' => $marker]);
+        $container->get('monolog.logger.messenger')->warning($marker, ['signature' => $marker]);
+        $container->get('monolog.logger.mailer')->error($marker, ['token' => $marker]);
         $log = file_get_contents($file, offset: $start);
         self::assertIsString($log);
         self::assertFalse(str_contains($log, $marker));
         self::assertSame(1, substr_count($log, 'security.CRITICAL: Диагностика Symfony'));
         self::assertSame(1, substr_count($log, 'doctrine.ERROR: Диагностика Symfony'));
         self::assertSame(1, substr_count($log, 'request.WARNING: Диагностика Symfony'));
+        self::assertSame(1, substr_count($log, 'messenger.WARNING: Диагностика Symfony'));
+        self::assertSame(1, substr_count($log, 'mailer.ERROR: Диагностика Symfony'));
         self::assertSame(2, substr_count($log, '"type":"RuntimeException"'));
         self::assertSame(2, substr_count($log, '"file":"BusinessLogTest.php"'));
     }
@@ -118,6 +122,9 @@ final class BusinessLogTest extends KernelTestCase
             }
             self::assertSame([
                 ['Пользователь зарегистрирован', ['userId' => $user->getId()]],
+                ['Письмо подтверждения поставлено в очередь', [
+                    'userId' => $user->getId(), 'actor' => 'registration',
+                ]],
                 ['Автомобиль создан', $context],
                 ['Автомобиль изменён', $context],
                 ['Автомобиль изменён', $context],

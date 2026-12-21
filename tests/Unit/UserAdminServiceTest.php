@@ -7,12 +7,16 @@ namespace App\Tests\Unit;
 use App\Entity\User;
 use App\Repository\UserRepository;
 use App\Service\UserAdminService;
+use App\Service\VerificationEmailQueue;
 use Doctrine\DBAL\Exception\UniqueConstraintViolationException;
 use Doctrine\ORM\EntityManagerInterface;
 use Monolog\Handler\TestHandler;
 use Monolog\Level;
 use Monolog\Logger;
 use PHPUnit\Framework\TestCase;
+use Psr\Log\NullLogger;
+use Symfony\Component\Messenger\Envelope;
+use Symfony\Component\Messenger\MessageBusInterface;
 use Symfony\Component\PasswordHasher\Hasher\PasswordHasherFactory;
 use Symfony\Component\PasswordHasher\Hasher\UserPasswordHasher;
 
@@ -25,15 +29,21 @@ final class UserAdminServiceTest extends TestCase
     protected function setUp(): void
     {
         $this->user = new User('owner@example.test', 'Имя', bin2hex(random_bytes(16)));
+        (new \ReflectionProperty(User::class, 'id'))->setValue($this->user, 17);
         $this->log = new TestHandler();
         $this->hasher = new UserPasswordHasher(new PasswordHasherFactory([
             User::class => ['algorithm' => 'auto', 'cost' => 4],
         ]));
     }
 
-    private function service(UserRepository $users, EntityManagerInterface $em): UserAdminService
+    private function service(UserRepository $users, EntityManagerInterface $em, int $sent = 0): UserAdminService
     {
-        return new UserAdminService($users, $this->hasher, new Logger('app', [$this->log]), $em);
+        $bus = $this->createMock(MessageBusInterface::class);
+        $bus->expects(self::exactly($sent))->method('dispatch')
+            ->willReturnCallback(static fn (object $message) => new Envelope($message));
+        $queue = new VerificationEmailQueue($bus, new NullLogger(), bin2hex(random_bytes(16)));
+
+        return new UserAdminService($users, $this->hasher, new Logger('app', [$this->log]), $em, $queue);
     }
 
     public function testChangesAndEvents(): void
@@ -43,7 +53,7 @@ final class UserAdminServiceTest extends TestCase
         $em = $this->createMock(EntityManagerInterface::class);
         $em->expects(self::exactly(4))->method('wrapInTransaction')
             ->willReturnCallback(static fn (callable $work): bool => $work());
-        $service = $this->service($users, $em);
+        $service = $this->service($users, $em, 1);
         $user = $this->user;
         $before = clone $user;
         $email = ' OWNER@example.test ';

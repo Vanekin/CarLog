@@ -8,8 +8,10 @@ use App\Entity\Car;
 use App\Entity\Category;
 use App\Entity\Record;
 use App\Entity\User;
+use App\Message\SendVerificationEmail;
 use App\Service\UserAdminService;
 use App\Service\UserRegistrationService;
+use App\Service\VerificationEmailQueue;
 use DateTimeImmutable;
 use Doctrine\DBAL\Connection;
 use Doctrine\ORM\EntityManagerInterface;
@@ -21,6 +23,8 @@ use Symfony\Bridge\Doctrine\Middleware\Debug\DebugDataHolder;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
 use Symfony\Component\Dotenv\Dotenv;
+use Symfony\Component\Messenger\Event\SendMessageToTransportsEvent;
+use Symfony\Component\Messenger\Transport\Serialization\PhpSerializer;
 use Symfony\Component\PasswordHasher\Hasher\UserPasswordHasherInterface;
 
 final class AdminUserTest extends WebTestCase
@@ -107,13 +111,93 @@ final class AdminUserTest extends WebTestCase
         self::assertSelectorNotExists('input[type=password][value]');
         $form = $this->client->getCrawler()->selectButton('Сохранить')->form();
         $values = $fields + $form->getPhpValues()['admin_user'];
+        $count = $this->queued();
+        $changed = $valid && User::normalizeEmail($values['email']) !== $form->getPhpValues()['admin_user']['email'];
         $this->root($this->edit, 'POST', ['admin_user' => array_filter($values, static fn ($v) => $v !== null)]);
         $this->assertStatusCode($valid ? 303 : 422);
+        self::assertSame($count + (int) $changed, $this->queued());
         if ($valid) {
             self::assertResponseRedirects(self::INDEX, 303);
             $this->root(self::INDEX);
             self::assertSelectorTextContains('.alert-success', 'Пользователь успешно обновлён');
         }
+    }
+
+    private function queued(): int
+    {
+        return (int) $this->db->fetchOne("SELECT count(*) FROM messenger_messages WHERE queue_name = 'async'");
+    }
+
+    public function testProtectedResend(): void
+    {
+        $id = $this->user->getId();
+        $url = self::INDEX . '/' . $id . '/send-verification';
+        $other = $this->account();
+        $count = $this->queued();
+        $this->login($this->user->getEmail(), $this->password);
+        $this->client->request('POST', $url);
+        $this->assertStatusCode(401);
+        $this->client->request('POST', $url, [], [], [
+            'PHP_AUTH_USER' => 'root', 'PHP_AUTH_PW' => $this->password,
+        ]);
+        $this->assertStatusCode(401);
+        $this->root($url);
+        $this->assertStatusCode(405);
+        $this->root(self::INDEX . '/2147483647/send-verification', 'POST');
+        $this->assertStatusCode(404);
+        $this->root($this->edit);
+        $form = $this->client->getCrawler()->selectButton('Отправить письмо подтверждения')->form();
+        $data = $form->getPhpValues();
+        self::assertSame(['_token'], array_keys($data));
+        $this->root(self::INDEX . '/' . $other->getId() . '/send-verification', 'POST', $data);
+        $this->assertStatusCode(403);
+        foreach ([[], ['_token' => 'invalid']] as $invalid) {
+            $this->root($url, 'POST', $invalid);
+            $this->assertStatusCode(403);
+        }
+        self::assertSame($count, $this->queued());
+        $address = bin2hex(random_bytes(8)) . '@example.test';
+        $this->db->update('app_user', ['email' => $address], ['id' => $id]);
+        $this->root($url, 'POST', $data + ['admin_user' => ['name' => 'Правка', 'email' => $other->getEmail()]]);
+        self::assertResponseRedirects($this->edit, 303);
+        $this->root($this->edit);
+        self::assertSelectorTextContains('.alert-success', 'Письмо подтверждения поставлено в очередь');
+        $this->root($this->edit);
+        self::assertSame($count + 1, $this->queued());
+        $saved = $this->reload();
+        self::assertSame('Тест', $saved->getName());
+        self::assertSame($address, $saved->getEmail());
+        $body = $this->db->fetchOne('SELECT body FROM messenger_messages WHERE id = lastval()');
+        $message = (new PhpSerializer())->decode(['body' => $body])->getMessage();
+        self::assertInstanceOf(SendVerificationEmail::class, $message);
+        self::assertSame($id, $message->userId);
+        $queue = self::getContainer()->get(VerificationEmailQueue::class);
+        self::assertTrue(hash_equals($queue->fingerprint($saved), $message->emailFingerprint));
+        $this->submit(['verified' => '1']);
+        $this->root($this->edit);
+        self::assertSelectorNotExists('form[action$="/send-verification"]');
+        $this->root($url, 'POST', $data);
+        self::assertResponseRedirects($this->edit, 303);
+        self::assertSame($count + 1, $this->queued());
+    }
+
+    public function testQueueFailureAfterChange(): void
+    {
+        $count = $this->queued();
+        $this->root($this->edit);
+        $values = $this->client->getCrawler()->selectButton('Сохранить')->form()->getPhpValues();
+        $email = bin2hex(random_bytes(10)) . '@example.test';
+        $values['admin_user']['email'] = $email;
+        self::getContainer()->get('event_dispatcher')->addListener(
+            SendMessageToTransportsEvent::class,
+            static fn () => throw new \RuntimeException('Транспорт недоступен'),
+        );
+        $this->root($this->edit, 'POST', $values);
+        self::assertResponseRedirects(self::INDEX, 303);
+        $this->root(self::INDEX);
+        self::assertSelectorTextContains('.alert-warning', 'Изменения сохранены');
+        self::assertSame($email, $this->reload()->getEmail());
+        self::assertSame($count, $this->queued());
     }
 
     public function testSeparateFirewalls(): void

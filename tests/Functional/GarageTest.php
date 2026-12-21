@@ -160,7 +160,9 @@ final class GarageTest extends WebTestCase
 
         $this->checkWarning($this->createCar(), false);
         $this->client->request('GET', '/cars');
-        self::assertSelectorNotExists('.alert-warning');
+        self::assertCount(1, $this->client->getCrawler()->filter('.alert-warning'));
+        self::assertSelectorTextContains('.alert-warning', 'Электронная почта не подтверждена');
+        self::assertStringNotContainsString(self::WARNING, $this->client->getCrawler()->filter('main')->text());
 
         $this->submitCar(['initialMileage' => '120000', 'currentMileage' => '130000'], $id);
         self::assertResponseRedirects("/cars/$id", 303);

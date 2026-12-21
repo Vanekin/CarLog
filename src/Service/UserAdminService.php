@@ -20,7 +20,23 @@ final readonly class UserAdminService
         private UserPasswordHasherInterface $hasher,
         private LoggerInterface $logger,
         private EntityManagerInterface $em,
+        private VerificationEmailQueue $queue,
     ) {
+    }
+
+    public function resendVerification(User $user): bool
+    {
+        if ($user->isVerified()) {
+            return false;
+        }
+
+        $this->logger->info('Root запросил повторную отправку письма', [
+            'userId' => $user->getId(),
+            'actor' => 'root',
+        ]);
+        $this->queue->enqueue($user, 'root');
+
+        return true;
     }
 
     /** @return array<string, string> Ошибки по полям или пустой массив при успехе. */
@@ -92,6 +108,10 @@ final readonly class UserAdminService
 
         foreach ($events as $message) {
             $this->logger->info($message, ['targetUserId' => $user->getId(), 'actor' => 'root']);
+        }
+
+        if ($emailChanged) {
+            $this->queue->enqueue($user, 'root');
         }
 
         return [];

@@ -14,6 +14,14 @@
                         <a class="btn btn-outline-secondary" href="{{ path('admin_user_index') }}">Отмена</a>
                     </div>
                 {{ form_end(form) }}
+                {% if not account.verified %}
+                    <form method="post" class="mt-4 pt-3 border-top"
+                          action="{{ path('admin_user_send_verification', {id: account.id}) }}">
+                        <input type="hidden" name="_token" value="{{ csrf_token('send_verification_' ~ account.id) }}">
+                        <p class="text-body-secondary text-break">Письмо уйдёт на сохранённый адрес {{ account.email }}.</p>
+                        <button class="btn btn-outline-primary" type="submit">Отправить письмо подтверждения</button>
+                    </form>
+                {% endif %}
             </div>
         </div>
     </div>

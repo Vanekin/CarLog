@@ -1,0 +1,17 @@
+framework:
+    messenger:
+        failure_transport: failed
+        transports:
+            async:
+                dsn: '%env(MESSENGER_TRANSPORT_DSN)%'
+                # При LISTEN/NOTIFY проверяем и отложенные повторы каждую секунду.
+                options: { queue_name: async, auto_setup: false, check_delayed_interval: 1000 }
+                retry_strategy:
+                    max_retries: 3
+                    delay: 1000
+                    multiplier: 2
+            failed:
+                dsn: '%env(MESSENGER_TRANSPORT_DSN)%'
+                options: { queue_name: failed, auto_setup: false }
+        routing:
+            App\Message\SendVerificationEmail: async

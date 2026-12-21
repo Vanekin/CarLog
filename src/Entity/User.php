@@ -112,6 +112,11 @@ class User implements UserInterface, PasswordAuthenticatedUserInterface, Equatab
         return $this->roles;
     }
 
+    public function verifyEmail(): void
+    {
+        $this->isVerified = true;
+    }
+
     public function isVerified(): bool
     {
         return $this->isVerified;

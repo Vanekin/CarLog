@@ -22,6 +22,7 @@ use Symfony\Component\Mailer\MailerInterface;
 use Symfony\Component\Messenger\Envelope;
 use Symfony\Component\Messenger\Event\WorkerMessageFailedEvent;
 use Symfony\Component\Messenger\MessageBusInterface;
+use Symfony\Component\Messenger\Stamp\ErrorDetailsStamp;
 use Symfony\Component\Messenger\Stamp\RedeliveryStamp;
 use SymfonyCasts\Bundle\VerifyEmail\Model\VerifyEmailSignatureComponents;
 use SymfonyCasts\Bundle\VerifyEmail\VerifyEmailHelperInterface;
@@ -103,12 +104,19 @@ final class SendVerificationEmailHandlerTest extends TestCase
     public function testSmtpExceptionPropagates(): void
     {
         $mailer = $this->createMock(MailerInterface::class);
-        $mailer->expects(self::once())->method('send')->willThrowException(new TransportException());
+        $marker = bin2hex(random_bytes(16));
+        $failure = new TransportException('550 ' . $marker . '@example.test', 550);
+        $failure->appendDebug($marker);
+        $mailer->expects(self::once())->method('send')->willThrowException($failure);
         try {
             ($this->handler($mailer))($this->message);
             self::fail('Ожидалось исключение SMTP');
-        } catch (TransportException) {
+        } catch (TransportException $error) {
             self::assertCount(0, $this->log->getRecords());
+            self::assertSame(550, $error->getCode());
+            self::assertFalse(str_contains(serialize(ErrorDetailsStamp::create($error)), $marker));
+            self::assertFalse(str_contains($error->getMessage(), $marker));
+            self::assertSame('', $error->getDebug());
         }
     }
 

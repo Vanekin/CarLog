@@ -12,6 +12,8 @@ require dirname(__DIR__) . '/vendor/autoload.php';
 
 // Случайные данные Basic существуют только в процессе PHPUnit.
 if ($_SERVER['APP_ENV'] === 'test') {
+    // Подписи и отпечатки тестов не зависят от локальных ключей приложения.
+    $_ENV['APP_SECRET'] = $_SERVER['APP_SECRET'] = bin2hex(random_bytes(32));
     // BrowserKit использует localhost. В тестах HTTP и генератор ссылок должны видеть один адрес.
     $_ENV['APP_BASE_URL'] = $_SERVER['APP_BASE_URL'] = 'https://localhost';
     $_ENV['MAILER_DSN'] = $_SERVER['MAILER_DSN'] = 'null://null';

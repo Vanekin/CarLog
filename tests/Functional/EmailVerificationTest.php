@@ -13,6 +13,9 @@ use App\Service\UserRegistrationService;
 use Doctrine\DBAL\Connection;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
+use Symfony\Component\Messenger\Envelope;
+use Symfony\Component\Messenger\MessageBusInterface;
+use Symfony\Component\Messenger\Stamp\ReceivedStamp;
 use Symfony\Component\Messenger\Transport\Serialization\PhpSerializer;
 use Symfony\Component\Mime\Email;
 use SymfonyCasts\Bundle\VerifyEmail\VerifyEmailHelperInterface;
@@ -67,7 +70,12 @@ final class EmailVerificationTest extends WebTestCase
         }
         $id = $this->owner->getId();
         $start = time();
-        $signature = $helper->generateSignature('app_verify_email', (string) $id, $this->owner->getEmail(), ['id' => $id]);
+        $signature = $helper->generateSignature(
+            'app_verify_email',
+            (string) $id,
+            $this->owner->getEmail(),
+            ['id' => $id],
+        );
         if (!$expired) {
             $expires = $signature->getExpiresAt()->getTimestamp();
             self::assertGreaterThanOrEqual($start + 86400, $expires);
@@ -100,11 +108,20 @@ final class EmailVerificationTest extends WebTestCase
         self::assertResponseIsSuccessful();
     }
 
+    private function lastQueuedEnvelope(): Envelope
+    {
+        $body = $this->db->fetchOne(
+            "SELECT body FROM messenger_messages WHERE queue_name = 'async' AND id = lastval()",
+        );
+        self::assertIsString($body);
+
+        return (new PhpSerializer())->decode(['body' => $body]);
+    }
+
     public function testWorkerRendersAndSendsDirectly(): void
     {
         $account = $this->account('<b>Имя</b>');
-        $body = $this->db->fetchOne("SELECT body FROM messenger_messages WHERE queue_name = 'async' AND id = lastval()");
-        $message = (new PhpSerializer())->decode(['body' => $body])->getMessage();
+        $message = $this->lastQueuedEnvelope()->getMessage();
         self::assertInstanceOf(SendVerificationEmail::class, $message);
         $handler = self::getContainer()->get(SendVerificationEmailHandler::class);
         $handler($message);
@@ -122,6 +139,40 @@ final class EmailVerificationTest extends WebTestCase
         self::assertTrue(str_contains((string) $email->getTextBody(), $url));
         $this->open($url);
         self::assertTrue($this->verified($account));
+        self::assertFalse($this->verified($this->owner));
+    }
+
+    public function testWorkerUsesOnlyLastSavedAddress(): void
+    {
+        $admin = self::getContainer()->get(UserAdminService::class);
+        $bus = self::getContainer()->get(MessageBusInterface::class);
+        $messages = [$this->lastQueuedEnvelope()];
+        for ($i = 0; $i < 2; ++$i) {
+            $address = bin2hex(random_bytes(10)) . '@example.test';
+            self::assertSame([], $admin->update($this->owner, 'Тест', $address, null, true, false));
+            $messages[] = $this->lastQueuedEnvelope();
+        }
+
+        // Отправляем полученные задачи через настоящую шину, как после чтения из async.
+        foreach ($messages as $index => $envelope) {
+            $bus->dispatch($envelope->with(new ReceivedStamp('async')));
+            self::assertEmailCount($index === 2 ? 1 : 0);
+        }
+        $email = self::getMailerMessage();
+        self::assertInstanceOf(Email::class, $email);
+        self::assertSame($this->owner->getEmail(), $email->getTo()[0]->getAddress());
+        self::assertFalse($this->verified($this->owner));
+
+        self::assertSame([], $admin->update($this->owner, 'Тест', $this->owner->getEmail(), null, true, false));
+        $bus->dispatch($messages[2]->with(new ReceivedStamp('async')));
+        self::assertEmailCount(1);
+    }
+
+    public function testHeadRequestDoesNotConfirmAddress(): void
+    {
+        $this->client->request('HEAD', $this->url);
+        self::assertResponseStatusCodeSame(405);
+        self::assertResponseHeaderSame('Allow', 'GET');
         self::assertFalse($this->verified($this->owner));
     }
 
@@ -148,6 +199,12 @@ final class EmailVerificationTest extends WebTestCase
         self::assertSelectorNotExists('.alert-warning');
         self::assertSelectorTextContains('.account-name', 'Владелец');
         self::assertTrue($this->verified($this->owner));
+
+        $owner = $this->currentOwner();
+        $admin = self::getContainer()->get(UserAdminService::class);
+        self::assertSame([], $admin->update($owner, $owner->getName(), $owner->getEmail(), null, false, false));
+        $this->client->request('GET', '/cars');
+        self::assertSelectorTextContains('.alert-warning', 'Электронная почта не подтверждена');
     }
 
     public function testDifferentSession(): void
@@ -190,6 +247,12 @@ final class EmailVerificationTest extends WebTestCase
     {
         $id = $this->owner->getId();
         $this->db->update('app_user', ['is_blocked' => 1], ['id' => $id]);
+        // Блокировка запрещает вход. Отправка сама по себе не подтверждает почту и не снимает блокировку.
+        $bus = self::getContainer()->get(MessageBusInterface::class);
+        $bus->dispatch($this->lastQueuedEnvelope()->with(new ReceivedStamp('async')));
+        self::assertEmailCount(1);
+        self::assertFalse($this->verified($this->owner));
+        self::assertTrue($this->db->fetchOne('SELECT is_blocked FROM app_user WHERE id = ?', [$id]));
         $this->open($this->url);
         self::assertTrue($this->verified($this->owner));
         self::assertTrue($this->db->fetchOne('SELECT is_blocked FROM app_user WHERE id = ?', [$id]));

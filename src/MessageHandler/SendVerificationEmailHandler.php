@@ -9,9 +9,12 @@ use App\Repository\UserRepository;
 use App\Service\VerificationEmailQueue;
 use Psr\Log\LoggerInterface;
 use Symfony\Bridge\Twig\Mime\TemplatedEmail;
+use Symfony\Component\Mailer\Exception\ExceptionInterface as MailerException;
+use Symfony\Component\Mailer\Exception\TransportException;
 use Symfony\Component\Mailer\MailerInterface;
 use Symfony\Component\Messenger\Attribute\AsMessageHandler;
 use Symfony\Component\Mime\Address;
+use Symfony\Component\Mime\Exception\ExceptionInterface as MimeException;
 use SymfonyCasts\Bundle\VerifyEmail\VerifyEmailHelperInterface;
 
 #[AsMessageHandler]
@@ -45,16 +48,21 @@ final readonly class SendVerificationEmailHandler
             $user->getEmail(),
             ['id' => $message->userId],
         );
-        $email = (new TemplatedEmail())
-            ->from(new Address('noreply@bortjournal.local', 'Бортжурнал'))
-            ->to($user->getEmail())
-            ->subject('Подтверждение электронной почты — Бортжурнал')
-            ->htmlTemplate('email/verification.html.twig')
-            ->textTemplate('email/verification.txt.twig')
-            ->context(['name' => $user->getName(), 'url' => $signature->getSignedUrl()]);
+        try {
+            $email = (new TemplatedEmail())
+                ->from(new Address('noreply@bortjournal.local', 'Бортжурнал'))
+                ->to($user->getEmail())
+                ->subject('Подтверждение электронной почты — Бортжурнал')
+                ->htmlTemplate('email/verification.html.twig')
+                ->textTemplate('email/verification.txt.twig')
+                ->context(['name' => $user->getName(), 'url' => $signature->getSignedUrl()]);
 
-        // Mailer работает напрямую. Исключение должно дойти до Messenger.
-        $this->mailer->send($email);
+            $this->mailer->send($email);
+        } catch (MailerException | MimeException $error) {
+            // Messenger сохраняет текст и цепочку исключений в очереди. Ответ SMTP может содержать адрес.
+            throw new TransportException('Ошибка отправки письма (' . $error::class . ').', (int) $error->getCode());
+        }
+
         $this->logger->info('Письмо подтверждения передано почтовому транспорту', $context);
     }
 }

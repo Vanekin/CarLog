@@ -20,6 +20,11 @@ final class EmailVerificationController extends AbstractController
     #[Route('/verify/email', name: 'app_verify_email', methods: ['GET'])]
     public function verify(Request $request): Response
     {
+        // Symfony также направляет HEAD на маршруты GET. Проверка доступности не подтверждает почту.
+        if ($request->isMethod('HEAD')) {
+            return new Response('', Response::HTTP_METHOD_NOT_ALLOWED, ['Allow' => 'GET']);
+        }
+
         $user = $this->getUser();
         $result = $this->verification->verify($request);
         if ($result === EmailVerificationService::INVALID || $result === EmailVerificationService::EXPIRED) {

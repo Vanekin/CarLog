@@ -43,7 +43,7 @@ security:
 
     access_control:
         - { path: '^/admin(?:/|$)', roles: ROLE_ADMIN, requires_channel: https }
-        - { path: '^/(?:cars|records|api)(?:/|$)', roles: ROLE_USER }
+        - { path: '^/(?:cars|records|reminders|api)(?:/|$)', roles: ROLE_USER }
 
 when@test:
     parameters:

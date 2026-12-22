@@ -114,7 +114,7 @@ class RecordRepository extends ServiceEntityRepository
     }
 
     /** @return array<int, int> Пробег последнего подходящего ТО по ID машины */
-    public function garageMaintenance(User $owner): array
+    public function garageMaintenance(User $owner, ?Car $car = null): array
     {
         return $this->getEntityManager()->getConnection()->fetchAllKeyValue(
             <<<'SQL'
@@ -123,9 +123,10 @@ class RecordRepository extends ServiceEntityRepository
                 JOIN record r ON r.car_id = c.id
                 JOIN category k ON k.id = r.category_id
                 WHERE c.owner_id = :owner AND k.slug = 'maintenance' AND r.mileage <= c.current_mileage
+                  AND (CAST(:car AS INTEGER) IS NULL OR c.id = :car)
                 GROUP BY c.id
                 SQL,
-            ['owner' => $owner->getId()],
+            ['owner' => $owner->getId(), 'car' => $car?->getId()],
         );
     }
 

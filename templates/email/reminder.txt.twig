@@ -1,0 +1,20 @@
+Бортжурнал
+Напоминание об автомобиле
+
+Здравствуйте, {{ name }}!
+{{ car.brand }} {{ car.model }}, {{ car.year }} г.
+{{ reminder.title }}
+
+Текущий пробег — {{ car.currentMileage|number_format(0, ',', ' ') }} км
+{% if reminder.dueDate %}
+Дата события — {{ reminder.dueDate|date('d.m.Y') }}
+{% endif %}
+{% if reminder.dueMileage is not null %}
+Пробег события — {{ reminder.dueMileage|number_format(0, ',', ' ') }} км
+{% endif %}
+{% for line in remaining %}
+{{ line }}
+{% endfor %}
+
+Открыть бортжурнал
+{{ url('app_car_show', {id: car.id}) }}

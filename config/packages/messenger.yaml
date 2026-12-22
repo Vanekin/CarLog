@@ -15,3 +15,4 @@ framework:
                 options: { queue_name: failed, auto_setup: false }
         routing:
             App\Message\SendVerificationEmail: async
+            App\Message\SendReminderEmail: async

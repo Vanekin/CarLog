@@ -19,7 +19,7 @@ final readonly class CarAccessDeniedHandler implements AccessDeniedHandlerInterf
     public function handle(Request $request, AccessDeniedException $accessDeniedException): ?Response
     {
         $route = $request->attributes->getString('_route');
-        if (!str_starts_with($route, 'app_car_') && !str_starts_with($route, 'app_record_')) {
+        if (!preg_match('/^app_(car|record|reminder)_/', $route)) {
             return null;
         }
 

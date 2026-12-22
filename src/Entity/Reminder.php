@@ -28,6 +28,9 @@ class Reminder
     #[ORM\Column]
     private DateTimeImmutable $createdAt;
 
+    #[ORM\Column(options: ['default' => 0])]
+    private int $dispatchVersion = 0;
+
     public function __construct(
         #[ORM\ManyToOne]
         #[ORM\JoinColumn(nullable: false, onDelete: 'CASCADE')]
@@ -80,5 +83,30 @@ class Reminder
     public function getCreatedAt(): DateTimeImmutable
     {
         return $this->createdAt;
+    }
+
+    public function edit(string $title, ?DateTimeImmutable $date, ?int $mileage): void
+    {
+        if (!$this->status->editable()) {
+            throw new \LogicException('Редактирование недоступно.');
+        }
+        $this->title = $title;
+        $this->dueDate = $date;
+        $this->dueMileage = $mileage;
+        $this->status = ReminderStatus::Pending;
+    }
+
+    public function isQueued(int $version): bool
+    {
+        return $this->status === ReminderStatus::Queued && $this->dispatchVersion === $version;
+    }
+
+    public function finish(bool $sent): void
+    {
+        if ($this->status !== ReminderStatus::Queued) {
+            throw new \LogicException('Задача уже завершена.');
+        }
+        $this->status = $sent ? ReminderStatus::Sent : ReminderStatus::Failed;
+        $this->sentAt = $sent ? new DateTimeImmutable() : null;
     }
 }

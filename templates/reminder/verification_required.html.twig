@@ -1,0 +1,13 @@
+{% extends 'base.html.twig' %}
+
+{% block title %}Подтвердите электронную почту · Бортжурнал{% endblock %}
+
+{% block body %}
+    <section class="card bg-body-tertiary p-4 col-lg-8 mx-auto">
+        <h1 class="h3 mb-3">Подтвердите электронную почту</h1>
+        <p>Для использования напоминаний необходимо подтвердить адрес электронной почты.</p>
+        <p>Откройте письмо, полученное при регистрации, и перейдите по ссылке подтверждения.</p>
+        <p>Если срок действия ссылки истёк, обратитесь к администратору.</p>
+        <a class="btn btn-primary align-self-start" href="{{ path('app_car_show', {id: car.id}) }}">Вернуться в бортжурнал</a>
+    </section>
+{% endblock %}

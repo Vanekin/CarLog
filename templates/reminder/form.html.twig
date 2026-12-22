@@ -1,0 +1,27 @@
+{% extends 'base.html.twig' %}
+
+{% set heading = reminder ? 'Редактирование напоминания' : 'Новое напоминание' %}
+{% block title %}{{ heading }} · Бортжурнал{% endblock %}
+
+{% block body %}
+    <div class="col-lg-8 mx-auto">
+        <h1 class="h2">{{ heading }}</h1>
+        <p class="text-body-secondary text-break">{{ car.brand }} {{ car.model }} · {{ car.currentMileage|number_format(0, ',', ' ') }} км</p>
+        {{ form_start(form, {attr: {novalidate: 'novalidate', class: 'card bg-body-tertiary p-4'}}) }}
+            {{ form_errors(form) }}
+            {{ form_row(form.title) }}
+            <div class="row">
+                <div class="col-6">{{ form_row(form.dueDate) }}</div>
+                <div class="col-6">{{ form_row(form.dueMileage) }}</div>
+            </div>
+            <p class="text-body-secondary">Укажите дату, пробег или оба условия.
+                Напоминание будет отправлено за {{ constant('App\\Service\\ReminderRules::DAYS_BEFORE') }} дня до указанной даты
+                или за {{ constant('App\\Service\\ReminderRules::MILEAGE_BEFORE') }} км до указанного пробега.
+                Если заполнены оба условия, достаточно наступления одного из них.</p>
+            <div class="d-flex gap-2">
+                <button class="btn btn-primary" type="submit">Сохранить</button>
+                <a class="btn btn-outline-light" href="{{ path('app_reminder_index', {id: car.id}) }}">Отмена</a>
+            </div>
+        {{ form_end(form) }}
+    </div>
+{% endblock %}
